@@ -1,7 +1,8 @@
 # Cactus Hybrid Demo
 
-Run Gemma 4 E2B locally, score its generated-token hidden states with the released
-handoff probe, and send low-confidence turns to a cloud model.
+Cactus Hybrid combines on-device and cloud inference by training on-device models to know when to hand off to cloud.
+
+Our first release is a hybrid-native **Gemma 4 E2B** variant:
 
 ```text
 You: Explain why this contract clause is risky.
