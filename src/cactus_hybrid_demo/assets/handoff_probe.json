@@ -1,0 +1,6 @@
+{
+  "format": "cactus_handoff_probe_v10p6",
+  "layer": 28,
+  "feat_dim": 1536,
+  "t_h": 32
+}

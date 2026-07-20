@@ -1,0 +1,62 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cactus-hybrid-demo"
+version = "0.1.0"
+description = "A local-first Gemma 4 handoff probe demo"
+readme = "README.md"
+requires-python = ">=3.10,<3.14"
+license = "MIT"
+authors = [{name = "Cactus Compute"}]
+dependencies = [
+  "accelerate>=1.2,<2; platform_machine != 'arm64' and platform_machine != 'aarch64'",
+  "cactus-compute==2.0.1; platform_machine == 'arm64' or platform_machine == 'aarch64'",
+  "httpx>=0.27,<1",
+  "numpy>=1.26,<3",
+  "rich>=13.9,<15",
+  "torch>=2.8,<3; platform_machine != 'arm64' and platform_machine != 'aarch64'",
+  "transformers==5.5.4; platform_machine != 'arm64' and platform_machine != 'aarch64'",
+]
+
+[project.optional-dependencies]
+cactus = ["cactus-compute==2.0.1"]
+transformers = [
+  "accelerate>=1.2,<2",
+  "torch>=2.8,<3",
+  "transformers==5.5.4",
+]
+transformers-int4 = [
+  "accelerate>=1.2,<2",
+  "bitsandbytes>=0.45,<1",
+  "torch>=2.8,<3",
+  "transformers==5.5.4",
+]
+mlx = ["mlx>=0.31,<1", "mlx-lm>=0.31,<1"]
+dev = ["pytest>=8,<10", "ruff>=0.9,<1"]
+
+[project.scripts]
+cactus-hybrid = "cactus_hybrid_demo.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+cactus_hybrid_demo = [
+  "py.typed",
+  "assets/*.bin",
+  "assets/*.json",
+  "assets/*.md",
+  "assets/*.npz",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
