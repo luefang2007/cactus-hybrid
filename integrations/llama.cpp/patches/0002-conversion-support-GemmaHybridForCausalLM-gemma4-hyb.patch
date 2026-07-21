@@ -1,0 +1,86 @@
+From 38c466aa8070168ced2d0c9cfba2a6b99fa62142 Mon Sep 17 00:00:00 2001
+From: jakmro <kubamroz124@gmail.com>
+Date: Tue, 21 Jul 2026 19:47:42 +0200
+Subject: [PATCH 2/6] conversion : support GemmaHybridForCausalLM
+ (gemma4-hybrid)
+
+Register a GemmaHybridModel converter (subclass of Gemma4Model) that
+emits the standard gemma4 weights plus the handoff-probe tensors,
+renaming the HF handoff_probe.* names to the gguf probe.* names and
+forcing them to F32 (the probe head runs in float32 on the CPU).
+
+Writes {arch}.probe_layer (default 28) and {arch}.probe_tokens_max
+(default 1024) from the corresponding config.json fields.
+---
+ conversion/__init__.py |  1 +
+ conversion/gemma.py    | 42 ++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 43 insertions(+)
+
+diff --git a/conversion/__init__.py b/conversion/__init__.py
+index 465c010..aa5de30 100644
+--- a/conversion/__init__.py
++++ b/conversion/__init__.py
+@@ -86,6 +86,7 @@ TEXT_MODEL_MAP: dict[str, str] = {
+     "Gemma4UnifiedForConditionalGeneration": "gemma",
+     "Gemma4UnifiedAssistantForCausalLM": "gemma",
+     "GemmaForCausalLM": "gemma",
++    "GemmaHybridForCausalLM": "gemma",
+     "Glm4ForCausalLM": "glm",
+     "Glm4MoeForCausalLM": "glm",
+     "Glm4MoeLiteForCausalLM": "glm",
+diff --git a/conversion/gemma.py b/conversion/gemma.py
+index c552df7..5fcfbe4 100644
+--- a/conversion/gemma.py
++++ b/conversion/gemma.py
+@@ -805,6 +805,48 @@ class Gemma4AssistantModel(Gemma4Model):
+         self.gguf_writer.add_nextn_predict_layers(self.block_count)
+ 
+ 
++@ModelBase.register("GemmaHybridForCausalLM")
++class GemmaHybridModel(Gemma4Model):
++    model_arch = gguf.MODEL_ARCH.GEMMA4_HYBRID
++
++    # HF checkpoint name -> (gguf tensor, suffix)
++    # the head is an nn.Sequential(Linear, ReLU, Linear, ReLU, Linear), hence indices 0/2/4
++    _probe_tensors = {
++        "handoff_probe.norm.weight":   (gguf.MODEL_TENSOR.PROBE_NORM,   ".weight"),
++        "handoff_probe.norm.bias":     (gguf.MODEL_TENSOR.PROBE_NORM,   ".bias"),
++        "handoff_probe.proj.weight":   (gguf.MODEL_TENSOR.PROBE_PROJ,   ".weight"),
++        "handoff_probe.proj.bias":     (gguf.MODEL_TENSOR.PROBE_PROJ,   ".bias"),
++        "handoff_probe.attn_query":    (gguf.MODEL_TENSOR.PROBE_ATTN_Q, ".weight"),
++        "handoff_probe.head.0.weight": (gguf.MODEL_TENSOR.PROBE_HEAD_0, ".weight"),
++        "handoff_probe.head.0.bias":   (gguf.MODEL_TENSOR.PROBE_HEAD_0, ".bias"),
++        "handoff_probe.head.2.weight": (gguf.MODEL_TENSOR.PROBE_HEAD_1, ".weight"),
++        "handoff_probe.head.2.bias":   (gguf.MODEL_TENSOR.PROBE_HEAD_1, ".bias"),
++        "handoff_probe.head.4.weight": (gguf.MODEL_TENSOR.PROBE_HEAD_2, ".weight"),
++        "handoff_probe.head.4.bias":   (gguf.MODEL_TENSOR.PROBE_HEAD_2, ".bias"),
++    }
++
++    def set_gguf_parameters(self):
++        super().set_gguf_parameters()
++        self.gguf_writer.add_probe_layer(self.hparams.get("handoff_probe_layer", 28))
++        self.gguf_writer.add_probe_tokens_max(self.hparams.get("handoff_probe_tokens_max", 1024))
++
++    def modify_tensors(self, data_torch: Tensor, name: str, bid: int | None) -> Iterable[tuple[str, Tensor]]:
++        if name.startswith("handoff_probe."):
++            probe = self._probe_tensors.get(name)
++            if probe is None:
++                raise ValueError(f"Unknown handoff probe tensor: {name!r}")
++            key, suffix = probe
++            yield (self.format_tensor_name(key, suffix=suffix), data_torch.to(torch.float32))
++            return
++        yield from super().modify_tensors(data_torch, name, bid)
++
++    def tensor_force_quant(self, name: str, new_name: str, bid: int | None, n_dims: int) -> gguf.GGMLQuantizationType | bool:
++        # the probe head runs in float32 on the CPU; keep full precision
++        if new_name.startswith("probe."):
++            return gguf.GGMLQuantizationType.F32
++        return super().tensor_force_quant(name, new_name, bid, n_dims)
++
++
+ @ModelBase.register("Gemma4ForConditionalGeneration")
+ class Gemma4VisionAudioModel(MmprojModel):
+     has_audio_encoder = True
+-- 
+2.50.1 (Apple Git-155)
+

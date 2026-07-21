@@ -11,3 +11,5 @@ weights/
 
 # llama.cpp working clone (patches in integrations/llama.cpp/patches are the tracked artifact)
 integrations/llama.cpp/upstream/
+# regenerable via make_test_gguf.py
+integrations/llama.cpp/*.gguf
