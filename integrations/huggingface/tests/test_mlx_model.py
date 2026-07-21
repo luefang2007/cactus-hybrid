@@ -128,6 +128,33 @@ def test_model_file_conventions(arch, model):
     assert "handoff_probe.norm.weight" in sanitized
 
 
+def test_quant_predicate_excludes_probe(model):
+    """mlx_lm.convert consults model.quant_predicate: probe must stay fp."""
+    predicate = model.quant_predicate
+    assert predicate("handoff_probe.proj", model.handoff_probe.proj) is False
+    assert predicate("handoff_probe.head.2", model.handoff_probe.head[2]) is False
+    assert predicate("handoff_probe.head.4", model.handoff_probe.head[4]) is False
+    assert predicate("model.layers.0.mlp.gate_proj", model.model.layers[0].mlp.gate_proj) is True
+
+
+def test_sanitize_drops_unused_shared_kv(arch):
+    """HF checkpoints ship k/v tensors for KV-shared layers; the mlx tree
+    builds no modules there, so sanitize must drop them (strict load)."""
+    cfg = dict(TINY_CONFIG, num_kv_shared_layers=1, sliding_window_pattern=1)
+    m = arch.Model(arch.ModelArgs.from_dict(cfg))
+    weights = {
+        "model.layers.0.self_attn.k_proj.weight": mx.zeros((32, 1536)),
+        "model.layers.1.self_attn.k_proj.weight": mx.zeros((32, 1536)),
+        "model.layers.1.self_attn.v_proj.weight": mx.zeros((32, 1536)),
+        "model.layers.1.self_attn.k_norm.weight": mx.zeros((32,)),
+        "handoff_probe.norm.weight": mx.zeros((1536,)),
+    }
+    out = m.sanitize(weights)
+    assert "model.layers.0.self_attn.k_proj.weight" in out  # non-shared kept
+    assert "handoff_probe.norm.weight" in out
+    assert not any(".layers.1.self_attn." in k for k in out)
+
+
 def test_generate_step_confidence_matches_numpy(model, probe_state):
     from mlx_lm.generate import generate_step
 
