@@ -1,4 +1,4 @@
-"""Hub ``custom_generate`` override for Cactus-Compute/gemma-hybrid.
+"""Hub ``custom_generate`` override for Cactus-Compute/gemma-4-e2b-it-hybrid.
 
 Runs the stock decode loop, scores the generation with the handoff probe, and
 transports ``confidence = 1 - p_wrong`` in-band: the assistant text gains a

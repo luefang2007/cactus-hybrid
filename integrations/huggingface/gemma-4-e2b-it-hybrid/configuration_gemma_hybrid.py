@@ -1,4 +1,4 @@
-"""Configuration for Cactus-Compute/gemma-hybrid.
+"""Configuration for Cactus-Compute/gemma-4-e2b-it-hybrid.
 
 `GemmaHybridConfig` is the stock Gemma-4 text config plus the hyperparameters of
 the handoff probe that scores every generation with ``confidence = 1 - p_wrong``.

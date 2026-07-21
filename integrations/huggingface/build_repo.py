@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Assemble a local Hugging Face repo directory for Cactus-Compute/gemma-hybrid.
+"""Assemble a local Hugging Face repo directory for Cactus-Compute/gemma-4-e2b-it-hybrid.
 
 Takes a base ``google/gemma-4-E2B-it`` checkpoint (local path or HF id), merges
 the handoff-probe ``.npz`` into the safetensors as ``handoff_probe.*`` tensors,
-writes ``config.json`` from ``gemma-hybrid/config.json.template`` merged with the
+writes ``config.json`` from ``gemma-4-e2b-it-hybrid/config.json.template`` merged with the
 base config, and copies the remote-code files, ``custom_generate/`` and the
 tokenizer/chat-template files.
 
@@ -25,13 +25,8 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-SOURCE_DIR = HERE / "gemma-hybrid"
+SOURCE_DIR = HERE / "gemma-4-e2b-it-hybrid"
 REPO_ROOT = HERE.parents[1]
-
-# mlx-lm loads the architecture via the "model_file" remote-code mechanism;
-# shipping the file in the base repo also lets mlx_lm.convert derive the -mlx
-# repo (convert must load the source repo, and copies *.py through).
-MLX_MODEL_FILE = HERE / "mlx" / "gemma_hybrid.py"
 
 # The probe checkpoint may live in either package layout; check both.
 PROBE_CANDIDATES = (
@@ -206,7 +201,6 @@ def build_config(base_config: dict, probe_layer: int | None, out_dir: Path) -> d
         text_config.pop(key, None)
 
     merged = {**text_config, **overrides}
-    merged["model_file"] = MLX_MODEL_FILE.name
     if probe_layer is not None:
         merged["probe_layer"] = probe_layer
 
@@ -262,7 +256,6 @@ def copy_code_and_aux(base_dir: Path, out_dir: Path) -> None:
         dst = out_dir / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
-    shutil.copy2(MLX_MODEL_FILE, out_dir / MLX_MODEL_FILE.name)
     for name in BASE_AUX_FILES:
         src = base_dir / name
         if src.exists():

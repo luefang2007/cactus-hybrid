@@ -17,7 +17,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="cactus-hybrid",
         description=(
-            "Chat against a locally served Cactus-Compute/gemma-hybrid endpoint, "
+            "Chat against a locally served Cactus-Compute/gemma-4-e2b-it-hybrid endpoint, "
             "showing handoff confidence and escalating to cloud below the threshold."
         ),
     )

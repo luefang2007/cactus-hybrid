@@ -2,7 +2,7 @@
 
 Patch series adding the Cactus-Compute **gemma-hybrid** model
 (google/gemma-4-E2B-it + "handoff probe" head) to llama.cpp, so that
-`llama-server -hf Cactus-Compute/gemma-hybrid-GGUF` generates text *and*
+`llama-server -hf Cactus-Compute/gemma-4-e2b-it-hybrid-GGUF` generates text *and*
 returns a top-level `"confidence": <float>` field in completion responses.
 
 ## Layout

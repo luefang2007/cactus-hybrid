@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "gemma-hybrid-vllm"
 version = "0.1.0"
-description = "vLLM plugin serving Cactus-Compute/gemma-hybrid with per-response handoff confidence"
+description = "vLLM plugin serving Cactus-Compute/gemma-4-e2b-it-hybrid with per-response handoff confidence"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10"

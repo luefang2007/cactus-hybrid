@@ -5,7 +5,7 @@ The `gemma-hybrid` architecture requires our patch series
 either way:
 
 ```bash
-llama-server -hf Cactus-Compute/gemma-hybrid-GGUF
+llama-server -hf Cactus-Compute/gemma-4-e2b-it-hybrid-GGUF
 ```
 
 With a patched build, chat-completions responses carry a top-level

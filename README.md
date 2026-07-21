@@ -1,6 +1,6 @@
 # Cactus Hybrid
 
-**Local answers that know when to hand off.** `Cactus-Compute/gemma-hybrid` is
+**Local answers that know when to hand off.** `Cactus-Compute/gemma-4-e2b-it-hybrid` is
 a Gemma 4 E2B variant with a built-in handoff probe: every generation comes
 with a confidence score, so your app answers locally when it can and escalates
 to a big model only when it must.
@@ -12,12 +12,12 @@ native command.
 
 | Engine | Command | Confidence | Status |
 |---|---|---|---|
-| **Cactus** | `cactus run Cactus-Compute/gemma-hybrid` | native field + built-in handoff | ✅ now |
-| **Transformers** | `transformers serve Cactus-Compute/gemma-hybrid --trust-remote-code` | in-band trailer | ✅ with HF repo |
-| **MLX** | `mlx_lm.server --model Cactus-Compute/gemma-hybrid-mlx --trust-remote-code` | Python API | ✅ with HF repo |
-| **vLLM** | `pip install gemma-hybrid-vllm` → `vllm serve Cactus-Compute/gemma-hybrid` | `kv_transfer_params.confidence` | 🧪 needs CUDA validation |
-| **llama.cpp** | `llama-server -hf Cactus-Compute/gemma-hybrid-GGUF` | `confidence` field | 🔧 patched build (upstreaming) |
-| **Ollama** | `ollama run cactus-compute/gemma-hybrid` | `confidence` field | ⏳ after llama.cpp merge |
+| **Cactus** | `cactus run Cactus-Compute/gemma-4-e2b-it-hybrid` | native field + built-in handoff | ✅ now |
+| **Transformers** | `transformers serve Cactus-Compute/gemma-4-e2b-it-hybrid --trust-remote-code` | in-band trailer | ✅ with HF repo |
+| **MLX** | `mlx_lm.server --model Cactus-Compute/gemma-4-e2b-it-hybrid-mlx --trust-remote-code` | Python API | ✅ with HF repo |
+| **vLLM** | `pip install gemma-hybrid-vllm` → `vllm serve Cactus-Compute/gemma-4-e2b-it-hybrid` | `kv_transfer_params.confidence` | 🧪 needs CUDA validation |
+| **llama.cpp** | `llama-server -hf Cactus-Compute/gemma-4-e2b-it-hybrid-GGUF` | `confidence` field | 🔧 patched build (upstreaming) |
+| **Ollama** | `ollama run cactus-compute/gemma-4-e2b-it-hybrid` | `confidence` field | ⏳ after llama.cpp merge |
 
 Details, flags, and caveats: one page per engine in [`quickstarts/`](quickstarts/).
 

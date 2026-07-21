@@ -1,4 +1,4 @@
-"""Demo client and conformance tools for Cactus-Compute/gemma-hybrid."""
+"""Demo client and conformance tools for Cactus-Compute/gemma-4-e2b-it-hybrid."""
 
 from .confidence import TrailerStripper, extract_structured, format_trailer, split_trailer
 from .probe import HandoffProbe, default_probe_path

@@ -1,4 +1,4 @@
-"""GemmaHybridForCausalLM: vLLM model wrapper for Cactus-Compute/gemma-hybrid.
+"""GemmaHybridForCausalLM: vLLM model wrapper for Cactus-Compute/gemma-4-e2b-it-hybrid.
 
 Subclasses vLLM's in-tree ``Gemma4ForCausalLM`` and adds the handoff probe:
 

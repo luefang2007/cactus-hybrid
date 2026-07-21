@@ -17,7 +17,7 @@ this connector finalizes it at request finish:
 Serve flag (the connector is OPTIONAL — without it the model serves plain
 text with no confidence):
 
-    vllm serve Cactus-Compute/gemma-hybrid \
+    vllm serve Cactus-Compute/gemma-4-e2b-it-hybrid \
       --kv-transfer-config '{"kv_connector": "GemmaHybridConnector", "kv_role": "kv_both", "kv_connector_module_path": "gemma_hybrid_vllm.connector"}'
 
 Requires the scheduler and GPU worker in one process (default single-GPU

@@ -4,7 +4,7 @@ The complete hybrid experience is native — one command, probe and cloud
 handoff built into the engine:
 
 ```bash
-cactus run Cactus-Compute/gemma-hybrid
+cactus run Cactus-Compute/gemma-4-e2b-it-hybrid
 ```
 
 Useful flags: `--bits 1|2|3|4` (CQ quantization, default 4),

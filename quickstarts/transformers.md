@@ -5,7 +5,7 @@ Transformers runs the probe in-engine:
 
 ```bash
 pip install "transformers[serving]"
-transformers serve Cactus-Compute/gemma-hybrid --trust-remote-code
+transformers serve Cactus-Compute/gemma-4-e2b-it-hybrid --trust-remote-code
 ```
 
 Point any OpenAI client at `http://localhost:8000/v1`. The confidence arrives
@@ -22,7 +22,7 @@ Python users get the structured value directly:
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 model = AutoModelForCausalLM.from_pretrained(
-    "Cactus-Compute/gemma-hybrid", trust_remote_code=True
+    "Cactus-Compute/gemma-4-e2b-it-hybrid", trust_remote_code=True
 )
 sequences, confidence = model.generate_with_confidence(**inputs)
 ```

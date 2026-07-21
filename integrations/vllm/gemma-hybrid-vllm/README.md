@@ -1,6 +1,6 @@
 # gemma-hybrid-vllm
 
-vLLM plugin that serves **Cactus-Compute/gemma-hybrid** (google/gemma-4-E2B-it
+vLLM plugin that serves **Cactus-Compute/gemma-4-e2b-it-hybrid** (google/gemma-4-E2B-it
 plus the Cactus *handoff probe* head) with a per-response **confidence**
 (`1 - p_wrong`) in the standard chat-completions JSON.
 
@@ -8,10 +8,10 @@ plus the Cactus *handoff probe* head) with a per-response **confidence**
 pip install gemma-hybrid-vllm
 
 # Text only (no confidence, zero overhead):
-vllm serve Cactus-Compute/gemma-hybrid
+vllm serve Cactus-Compute/gemma-4-e2b-it-hybrid
 
 # With confidence in every response:
-vllm serve Cactus-Compute/gemma-hybrid \
+vllm serve Cactus-Compute/gemma-4-e2b-it-hybrid \
   --kv-transfer-config '{"kv_connector": "GemmaHybridConnector", "kv_role": "kv_both", "kv_connector_module_path": "gemma_hybrid_vllm.connector"}'
 ```
 
@@ -26,7 +26,7 @@ With the connector, the confidence arrives in `kv_transfer_params`:
 ```bash
 curl -s localhost:8000/v1/chat/completions \
   -H 'Content-Type: application/json' \
-  -d '{"model": "Cactus-Compute/gemma-hybrid",
+  -d '{"model": "Cactus-Compute/gemma-4-e2b-it-hybrid",
        "messages": [{"role": "user", "content": "What is the capital of France?"}]}' \
   | jq '{text: .choices[0].message.content, confidence: .kv_transfer_params.confidence}'
 ```
@@ -162,19 +162,19 @@ pip install "vllm>=0.25.1,<0.26"
 pip install -e .
 
 # 1. Plugin + model resolution, no connector:
-vllm serve Cactus-Compute/gemma-hybrid --port 8000 &
+vllm serve Cactus-Compute/gemma-4-e2b-it-hybrid --port 8000 &
 #    expect log: "gemma-hybrid: GemmaHybridConnector not configured; serving text-only"
 curl -s localhost:8000/v1/chat/completions -H 'Content-Type: application/json' \
-  -d '{"model":"Cactus-Compute/gemma-hybrid","messages":[{"role":"user","content":"hi"}]}' \
+  -d '{"model":"Cactus-Compute/gemma-4-e2b-it-hybrid","messages":[{"role":"user","content":"hi"}]}' \
   | jq '.choices[0].message.content, .kv_transfer_params'   # text + null
 kill %1
 
 # 2. With the connector:
-vllm serve Cactus-Compute/gemma-hybrid --port 8000 \
+vllm serve Cactus-Compute/gemma-4-e2b-it-hybrid --port 8000 \
   --kv-transfer-config '{"kv_connector": "GemmaHybridConnector", "kv_role": "kv_both", "kv_connector_module_path": "gemma_hybrid_vllm.connector"}' &
 #    expect log: "gemma-hybrid: handoff probe enabled (layer 28 output, slot layer model.layers.N.self_attn.attn)"
 curl -s localhost:8000/v1/chat/completions -H 'Content-Type: application/json' \
-  -d '{"model":"Cactus-Compute/gemma-hybrid","messages":[{"role":"user","content":"What is 2+2?"}]}' \
+  -d '{"model":"Cactus-Compute/gemma-4-e2b-it-hybrid","messages":[{"role":"user","content":"What is 2+2?"}]}' \
   | jq '.kv_transfer_params.confidence'                     # float in (0, 1)
 
 # 3. Exercise the row cap and batching:

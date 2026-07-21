@@ -1,8 +1,8 @@
-"""gemma-hybrid-vllm: vLLM plugin for Cactus-Compute/gemma-hybrid.
+"""gemma-hybrid-vllm: vLLM plugin for Cactus-Compute/gemma-4-e2b-it-hybrid.
 
 Registered via the ``vllm.general_plugins`` setuptools entry point, so a
 plain ``pip install gemma-hybrid-vllm`` makes stock
-``vllm serve Cactus-Compute/gemma-hybrid`` work.
+``vllm serve Cactus-Compute/gemma-4-e2b-it-hybrid`` work.
 """
 
 __version__ = "0.1.0"

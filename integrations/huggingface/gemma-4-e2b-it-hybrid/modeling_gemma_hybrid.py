@@ -1,4 +1,4 @@
-"""Cactus-Compute/gemma-hybrid — Gemma-4 causal LM with a handoff probe.
+"""Cactus-Compute/gemma-4-e2b-it-hybrid — Gemma-4 causal LM with a handoff probe.
 
 ``GemmaHybridForCausalLM`` is the stock ``Gemma4ForCausalLM`` plus a small
 "handoff probe" head (weight prefix ``handoff_probe.*``) that scores each

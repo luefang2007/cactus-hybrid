@@ -1,4 +1,4 @@
-"""Cactus-Compute/gemma-hybrid — single-file mlx-lm model (``model_file`` mechanism).
+"""Cactus-Compute/gemma-4-e2b-it-hybrid — single-file mlx-lm model (``model_file`` mechanism).
 
 Drop this file into the converted MLX repo and add ``"model_file":
 "gemma_hybrid.py"`` to its ``config.json`` (mlx-lm >= 0.30.1, the mechanism

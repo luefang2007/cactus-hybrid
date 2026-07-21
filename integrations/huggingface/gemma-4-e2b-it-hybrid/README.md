@@ -11,7 +11,7 @@ tags:
 
 # gemma-hybrid
 
-`Cactus-Compute/gemma-hybrid` is **google/gemma-4-E2B-it plus a handoff probe**: a
+`Cactus-Compute/gemma-4-e2b-it-hybrid` is **google/gemma-4-E2B-it plus a handoff probe**: a
 small head (weight prefix `handoff_probe.*`) that scores every generation with
 
 ```
@@ -28,13 +28,13 @@ keys); the repo adds eleven probe tensors, a remote-code model class and a
 
 ```bash
 transformers serve --trust-remote-code
-# then request model "Cactus-Compute/gemma-hybrid" via the OpenAI-compatible API
+# then request model "Cactus-Compute/gemma-4-e2b-it-hybrid" via the OpenAI-compatible API
 ```
 
 or interactively:
 
 ```bash
-transformers chat Cactus-Compute/gemma-hybrid --trust-remote-code
+transformers chat Cactus-Compute/gemma-4-e2b-it-hybrid --trust-remote-code
 ```
 
 ### How the confidence reaches you (in-band trailer)
@@ -68,9 +68,9 @@ trailer is emitted in both streaming and non-streaming modes.
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 model = AutoModelForCausalLM.from_pretrained(
-    "Cactus-Compute/gemma-hybrid", trust_remote_code=True, dtype="auto"
+    "Cactus-Compute/gemma-4-e2b-it-hybrid", trust_remote_code=True, dtype="auto"
 )
-tokenizer = AutoTokenizer.from_pretrained("Cactus-Compute/gemma-hybrid")
+tokenizer = AutoTokenizer.from_pretrained("Cactus-Compute/gemma-4-e2b-it-hybrid")
 inputs = tokenizer.apply_chat_template(
     [{"role": "user", "content": "Explain why this contract clause is risky."}],
     add_generation_prompt=True, return_tensors="pt",

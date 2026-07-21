@@ -1,7 +1,7 @@
 # Ollama
 
 ```bash
-ollama run cactus-compute/gemma-hybrid
+ollama run cactus-compute/gemma-4-e2b-it-hybrid
 ```
 
 Status: **not yet available — honestly gated.** Ollama runs stock upstream

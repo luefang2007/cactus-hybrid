@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "cactus-hybrid"
 version = "0.2.0"
-description = "Demo client and conformance tools for Cactus-Compute/gemma-hybrid: local answers with handoff confidence on any OpenAI-compatible engine"
+description = "Demo client and conformance tools for Cactus-Compute/gemma-4-e2b-it-hybrid: local answers with handoff confidence on any OpenAI-compatible engine"
 readme = "README.md"
 requires-python = ">=3.10,<3.14"
 license = "MIT"

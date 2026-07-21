@@ -5,14 +5,14 @@ install, then the stock serve command:
 
 ```bash
 pip install vllm gemma-hybrid-vllm
-vllm serve Cactus-Compute/gemma-hybrid
+vllm serve Cactus-Compute/gemma-4-e2b-it-hybrid
 ```
 
 To get the confidence returned in responses, enable the bundled connector
 (exact JSON documented in `integrations/vllm/gemma-hybrid-vllm/README.md`):
 
 ```bash
-vllm serve Cactus-Compute/gemma-hybrid \
+vllm serve Cactus-Compute/gemma-4-e2b-it-hybrid \
   --kv-transfer-config '{"kv_connector": "GemmaHybridConnector", "kv_role": "kv_producer"}'
 ```
 

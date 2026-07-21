@@ -1,6 +1,6 @@
 """Shared defaults for the demo client and conformance tools."""
 
-MODEL_REPO = "Cactus-Compute/gemma-hybrid"
+MODEL_REPO = "Cactus-Compute/gemma-4-e2b-it-hybrid"
 PROBE_LAYER = 28
 PROBE_FEAT = 1536
 PROBE_MAX_TOKENS = 1024
