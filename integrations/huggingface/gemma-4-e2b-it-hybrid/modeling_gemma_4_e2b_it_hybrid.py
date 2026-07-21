@@ -66,14 +66,15 @@ class HandoffProbe(nn.Module):
     def p_wrong(self, hidden_states: torch.Tensor, max_tokens: int = 1024) -> float:
         """Score ``[T, feature_size]`` generated-token hidden states.
 
-        All math runs in float32 on the input device, regardless of the dtype
-        the module weights were loaded in.
+        All math runs in float32 on the probe's own device, regardless of the
+        dtype the module weights were loaded in; the input may arrive on any
+        device (capture hooks store rows on CPU).
         """
         if hidden_states.ndim != 2:
             raise ValueError(f"expected [tokens, features], got {tuple(hidden_states.shape)}")
         if hidden_states.shape[0] == 0:
             raise ValueError("cannot score an empty generation")
-        x = hidden_states[:max_tokens].to(torch.float32)
+        x = hidden_states[:max_tokens].to(self.norm.weight.device, torch.float32)
 
         x = F.layer_norm(
             x, (x.shape[-1],), self.norm.weight.float(), self.norm.bias.float(), self.norm.eps

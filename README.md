@@ -13,7 +13,7 @@ native command.
 | Engine | Command | Confidence | Status |
 |---|---|---|---|
 | **Cactus** | `cactus run Cactus-Compute/gemma-4-e2b-it-hybrid` | native field + built-in handoff | ✅ now |
-| **Transformers** | `transformers serve Cactus-Compute/gemma-4-e2b-it-hybrid --trust-remote-code` | in-band trailer | ✅ with HF repo |
+| **Transformers** | `transformers serve Cactus-Compute/gemma-4-e2b-it-hybrid --trust-remote-code` | in-band trailer | 🔧 Python API ✅; serve blocked on a small upstream fix |
 | **MLX** | `mlx_lm.server --model Cactus-Compute/gemma-4-e2b-it-hybrid-mlx --trust-remote-code` | Python API | ✅ with HF repo |
 | **vLLM** | `pip install gemma-hybrid-vllm` → `vllm serve Cactus-Compute/gemma-4-e2b-it-hybrid` | `kv_transfer_params.confidence` | 🧪 needs CUDA validation |
 | **llama.cpp** | `llama-server -hf Cactus-Compute/gemma-4-e2b-it-hybrid-GGUF` | `confidence` field | 🔧 patched build (upstreaming) |

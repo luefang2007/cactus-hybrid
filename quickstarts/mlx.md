@@ -11,8 +11,11 @@ mlx_lm.server --model Cactus-Compute/gemma-4-e2b-it-hybrid-mlx --trust-remote-co
 Then:
 
 ```bash
-cactus-hybrid --endpoint http://localhost:8080/v1
+cactus-hybrid --endpoint http://localhost:8080/v1 --model Cactus-Compute/gemma-4-e2b-it-hybrid-mlx
 ```
+
+Pass `--model` explicitly: `mlx_lm.server`'s `/v1/models` lists every model in
+your HF cache, and it loads whichever one a request names.
 
 Python API:
 
