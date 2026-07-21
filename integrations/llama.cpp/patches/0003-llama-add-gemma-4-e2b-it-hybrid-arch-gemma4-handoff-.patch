@@ -1,10 +1,10 @@
-From 813ff5e6e134caaee4ca9e8bba5ed9ff447992ee Mon Sep 17 00:00:00 2001
+From 3a1f522684eaed8bbb8096e1c790cabe3aa8f7fb Mon Sep 17 00:00:00 2001
 From: jakmro <kubamroz124@gmail.com>
 Date: Tue, 21 Jul 2026 19:51:36 +0200
 Subject: [PATCH 3/6] llama : add gemma-4-e2b-it-hybrid arch (gemma4 + handoff
  probe tensors)
 
-New LLM_ARCH_GEMMA_4_E2B_IT_HYBRID ("gemma-4-e2b-it-hybrid"): identical to gemma4 plus
+New LLM_ARCH_GEMMA4_HYBRID ("gemma-4-e2b-it-hybrid"): identical to gemma4 plus
 a small handoff-probe head (probe.norm, probe.proj, probe.attn_q,
 probe.head0/1/2) and two KV keys (probe_layer, default 28, and
 probe_tokens_max, default 1024).

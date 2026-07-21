@@ -1,4 +1,4 @@
-From 20a7b132b871a5877ba8d66950fa7d7f7f325f3e Mon Sep 17 00:00:00 2001
+From 03611a9801ba9b83d6835b13e2bb81c92ad65d4b Mon Sep 17 00:00:00 2001
 From: jakmro <kubamroz124@gmail.com>
 Date: Tue, 21 Jul 2026 19:57:50 +0200
 Subject: [PATCH 4/6] llama : add handoff probe runtime and staging API

@@ -1,4 +1,4 @@
-From 1ca2a1be22ba03ad1954692b1234d0ed39d2a013 Mon Sep 17 00:00:00 2001
+From 61dd9dddab3fd03b6972ec1ee18e692554c7f072 Mon Sep 17 00:00:00 2001
 From: jakmro <kubamroz124@gmail.com>
 Date: Tue, 21 Jul 2026 20:03:06 +0200
 Subject: [PATCH 6/6] tests : add gemma-4-e2b-it-hybrid handoff probe golden

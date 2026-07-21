@@ -1,16 +1,16 @@
-From 49b99059033284bbe9204974af1c1d1bc47a03b2 Mon Sep 17 00:00:00 2001
+From 0fa61844c601ffb473193208b4005eff2e0ffbfa Mon Sep 17 00:00:00 2001
 From: jakmro <kubamroz124@gmail.com>
 Date: Tue, 21 Jul 2026 19:47:42 +0200
 Subject: [PATCH 2/6] conversion : support Gemma4E2BItHybridForCausalLM
  (gemma-4-e2b-it-hybrid)
 
-Register a Gemma4E2BItHybridModel converter (subclass of Gemma4Model) that
-emits the standard gemma4 weights plus the handoff-probe tensors,
+Register a Gemma4E2BItHybridModel converter (subclass of Gemma4Model)
+that emits the standard gemma4 weights plus the handoff-probe tensors,
 renaming the HF handoff_probe.* names to the gguf probe.* names and
 forcing them to F32 (the probe head runs in float32 on the CPU).
 
-Writes {arch}.probe_layer (default 28) and {arch}.probe_tokens_max
-(default 1024) from the corresponding config.json fields.
+Writes {arch}.probe_layer and {arch}.probe_tokens_max from the HF
+config.json keys probe_layer / probe_max_tokens (defaults 28 / 1024).
 ---
  conversion/__init__.py |  1 +
  conversion/gemma.py    | 42 ++++++++++++++++++++++++++++++++++++++++++
@@ -29,7 +29,7 @@ index 465c010..e880a62 100644
      "Glm4MoeForCausalLM": "glm",
      "Glm4MoeLiteForCausalLM": "glm",
 diff --git a/conversion/gemma.py b/conversion/gemma.py
-index c552df7..b1afd31 100644
+index c552df7..6a76f07 100644
 --- a/conversion/gemma.py
 +++ b/conversion/gemma.py
 @@ -805,6 +805,48 @@ class Gemma4AssistantModel(Gemma4Model):
@@ -58,8 +58,8 @@ index c552df7..b1afd31 100644
 +
 +    def set_gguf_parameters(self):
 +        super().set_gguf_parameters()
-+        self.gguf_writer.add_probe_layer(self.hparams.get("handoff_probe_layer", 28))
-+        self.gguf_writer.add_probe_tokens_max(self.hparams.get("handoff_probe_tokens_max", 1024))
++        self.gguf_writer.add_probe_layer(self.hparams.get("probe_layer", 28))
++        self.gguf_writer.add_probe_tokens_max(self.hparams.get("probe_max_tokens", 1024))
 +
 +    def modify_tensors(self, data_torch: Tensor, name: str, bid: int | None) -> Iterable[tuple[str, Tensor]]:
 +        if name.startswith("handoff_probe."):

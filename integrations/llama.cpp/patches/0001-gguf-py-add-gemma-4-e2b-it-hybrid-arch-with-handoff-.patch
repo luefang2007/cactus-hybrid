@@ -4,7 +4,7 @@ Date: Tue, 21 Jul 2026 19:45:58 +0200
 Subject: [PATCH 1/6] gguf-py : add gemma-4-e2b-it-hybrid arch with handoff
  probe tensors
 
-Add MODEL_ARCH.GEMMA_4_E2B_IT_HYBRID ("gemma-4-e2b-it-hybrid"): same tensor set as
+Add MODEL_ARCH.GEMMA4_HYBRID ("gemma-4-e2b-it-hybrid"): same tensor set as
 gemma4 plus the handoff-probe head tensors (probe.norm, probe.proj,
 probe.attn_q, probe.head0/1/2) and two KV keys:
 
