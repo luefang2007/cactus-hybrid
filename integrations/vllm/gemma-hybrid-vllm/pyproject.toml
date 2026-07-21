@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gemma-hybrid-vllm"
+version = "0.1.0"
+description = "vLLM plugin serving Cactus-Compute/gemma-hybrid with per-response handoff confidence"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+authors = [{ name = "Cactus Compute" }]
+# Interfaces verified against vllm main @ de6ec294ef0772673ade8fa3abf3f61f501880ae
+# (2026-07-21, post-v0.25.1). The 3-arg KV-connector constructor,
+# kv_connector_module_path, SupportsHMA and the Gemma4 model family are all
+# present in the v0.25 series.
+dependencies = ["vllm>=0.25.1,<0.26"]
+
+[project.entry-points."vllm.general_plugins"]
+register_gemma_hybrid = "gemma_hybrid_vllm:register"
+
+[project.optional-dependencies]
+test = ["pytest", "numpy", "torch"]
+
+[tool.setuptools.packages.find]
+include = ["gemma_hybrid_vllm*"]

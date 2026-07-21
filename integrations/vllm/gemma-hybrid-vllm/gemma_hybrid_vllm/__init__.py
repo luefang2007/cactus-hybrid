@@ -1,0 +1,23 @@
+"""gemma-hybrid-vllm: vLLM plugin for Cactus-Compute/gemma-hybrid.
+
+Registered via the ``vllm.general_plugins`` setuptools entry point, so a
+plain ``pip install gemma-hybrid-vllm`` makes stock
+``vllm serve Cactus-Compute/gemma-hybrid`` work.
+"""
+
+__version__ = "0.1.0"
+
+
+def register() -> None:
+    """vllm.general_plugins entry point.
+
+    Runs in every vLLM process (API server, engine core, workers) and may
+    run more than once per process — it must stay re-entrant and must not
+    initialize CUDA, hence the lazy ``module:Class`` string registration.
+    """
+    from vllm import ModelRegistry
+
+    ModelRegistry.register_model(
+        "GemmaHybridForCausalLM",
+        "gemma_hybrid_vllm.model:GemmaHybridForCausalLM",
+    )
