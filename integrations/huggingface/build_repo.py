@@ -28,6 +28,11 @@ HERE = Path(__file__).resolve().parent
 SOURCE_DIR = HERE / "gemma-hybrid"
 REPO_ROOT = HERE.parents[1]
 
+# mlx-lm loads the architecture via the "model_file" remote-code mechanism;
+# shipping the file in the base repo also lets mlx_lm.convert derive the -mlx
+# repo (convert must load the source repo, and copies *.py through).
+MLX_MODEL_FILE = HERE / "mlx" / "gemma_hybrid.py"
+
 # The probe checkpoint may live in either package layout; check both.
 PROBE_CANDIDATES = (
     REPO_ROOT / "src" / "cactus_hybrid" / "assets" / "gemma_e2b_probe.npz",
@@ -201,6 +206,7 @@ def build_config(base_config: dict, probe_layer: int | None, out_dir: Path) -> d
         text_config.pop(key, None)
 
     merged = {**text_config, **overrides}
+    merged["model_file"] = MLX_MODEL_FILE.name
     if probe_layer is not None:
         merged["probe_layer"] = probe_layer
 
@@ -256,6 +262,7 @@ def copy_code_and_aux(base_dir: Path, out_dir: Path) -> None:
         dst = out_dir / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
+    shutil.copy2(MLX_MODEL_FILE, out_dir / MLX_MODEL_FILE.name)
     for name in BASE_AUX_FILES:
         src = base_dir / name
         if src.exists():

@@ -8,6 +8,10 @@ pip install mlx-lm
 mlx_lm.server --model Cactus-Compute/gemma-hybrid-mlx --trust-remote-code
 ```
 
+`mlx_lm.chat` and `mlx_lm.generate` work the same way, and all commands also
+accept the base repo directly (`--model Cactus-Compute/gemma-hybrid`) — the
+architecture file ships in both; `-mlx` is the quantized conversion.
+
 Then:
 
 ```bash
