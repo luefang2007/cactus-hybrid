@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Recreate the gemma4-hybrid llama.cpp fork from the pinned upstream tag
+# Recreate the gemma-4-e2b-it-hybrid llama.cpp fork from the pinned upstream tag
 # and the patch series in ./patches, then build it.
 #
 # Usage: ./apply.sh [target-dir]   (default: ./upstream-from-patches)
@@ -28,6 +28,6 @@ cmake -B build -DGGML_METAL=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 
 echo "== running the probe test"
-./build/bin/test-gemma-hybrid-probe
+./build/bin/test-gemma-4-e2b-it-hybrid-probe
 
 echo "== done: $TARGET"

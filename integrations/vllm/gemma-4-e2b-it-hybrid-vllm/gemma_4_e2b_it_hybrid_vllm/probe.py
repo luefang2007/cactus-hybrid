@@ -1,4 +1,4 @@
-"""Pure-torch implementation of the gemma-hybrid handoff probe.
+"""Pure-torch implementation of the gemma-4-e2b-it-hybrid handoff probe.
 
 This module has NO vllm dependency and is unit-testable on CPU.
 

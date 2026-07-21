@@ -1,7 +1,7 @@
-"""gemma-hybrid-vllm: vLLM plugin for Cactus-Compute/gemma-4-e2b-it-hybrid.
+"""gemma-4-e2b-it-hybrid-vllm: vLLM plugin for Cactus-Compute/gemma-4-e2b-it-hybrid.
 
 Registered via the ``vllm.general_plugins`` setuptools entry point, so a
-plain ``pip install gemma-hybrid-vllm`` makes stock
+plain ``pip install gemma-4-e2b-it-hybrid-vllm`` makes stock
 ``vllm serve Cactus-Compute/gemma-4-e2b-it-hybrid`` work.
 """
 
@@ -18,6 +18,6 @@ def register() -> None:
     from vllm import ModelRegistry
 
     ModelRegistry.register_model(
-        "GemmaHybridForCausalLM",
-        "gemma_hybrid_vllm.model:GemmaHybridForCausalLM",
+        "Gemma4E2BItHybridForCausalLM",
+        "gemma_4_e2b_it_hybrid_vllm.model:Gemma4E2BItHybridForCausalLM",
     )

@@ -1,6 +1,6 @@
 """Validation of the single-file mlx-lm model (Apple Silicon, mlx venv only).
 
-Builds a tiny random-weight gemma-hybrid MLX model (2 layers, hidden 1536 so
+Builds a tiny random-weight gemma-4-e2b-it-hybrid MLX model (2 layers, hidden 1536 so
 the released probe npz applies, probe_layer=1), loads the real probe weights,
 drives ``mlx_lm.generate_step`` and checks that ``model.last_confidence``
 matches an independent NumPy reference on the captured layer states.
@@ -21,7 +21,7 @@ pytest.importorskip("mlx_lm")
 HERE = Path(__file__).resolve().parent
 INTEGRATION_DIR = HERE.parent
 REPO_ROOT = INTEGRATION_DIR.parents[1]
-MODEL_FILE = INTEGRATION_DIR / "mlx" / "gemma_hybrid.py"
+MODEL_FILE = INTEGRATION_DIR / "mlx" / "gemma_4_e2b_it_hybrid.py"
 
 PROBE_CANDIDATES = (
     REPO_ROOT / "src" / "cactus_hybrid" / "assets" / "gemma_e2b_probe.npz",
@@ -29,7 +29,7 @@ PROBE_CANDIDATES = (
 )
 
 TINY_CONFIG = {
-    "model_type": "gemma-hybrid",
+    "model_type": "gemma-4-e2b-it-hybrid",
     "vocab_size": 512,
     "hidden_size": 1536,
     "intermediate_size": 256,
@@ -72,7 +72,7 @@ def numpy_p_wrong(state: dict, hidden: np.ndarray) -> float:
 
 @pytest.fixture(scope="session")
 def arch():
-    """Import mlx/gemma_hybrid.py the way mlx_lm's model_file loader does."""
+    """Import mlx/gemma_4_e2b_it_hybrid.py the way mlx_lm's model_file loader does."""
     spec = importlib.util.spec_from_file_location("custom_model", MODEL_FILE)
     module = importlib.util.module_from_spec(spec)
     sys.modules["custom_model"] = module
@@ -106,7 +106,7 @@ def test_model_file_conventions(arch, model):
     """mlx_lm.utils.load_model requires module-level Model and ModelArgs."""
     assert hasattr(arch, "Model") and hasattr(arch, "ModelArgs")
     assert model.args.probe_layer == 1
-    assert model.args.model_type == "gemma-hybrid"
+    assert model.args.model_type == "gemma-4-e2b-it-hybrid"
     assert not hasattr(model.args, "ignored_extra_key")
 
     from mlx.utils import tree_flatten

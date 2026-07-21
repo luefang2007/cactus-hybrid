@@ -1,6 +1,6 @@
 """Configuration for Cactus-Compute/gemma-4-e2b-it-hybrid.
 
-`GemmaHybridConfig` is the stock Gemma-4 text config plus the hyperparameters of
+`Gemma4E2BItHybridConfig` is the stock Gemma-4 text config plus the hyperparameters of
 the handoff probe that scores every generation with ``confidence = 1 - p_wrong``.
 Everything the base model needs is inherited unchanged, so the base weights load
 with identical keys.
@@ -9,7 +9,7 @@ with identical keys.
 from transformers.models.gemma4.configuration_gemma4 import Gemma4TextConfig
 
 
-class GemmaHybridConfig(Gemma4TextConfig):
+class Gemma4E2BItHybridConfig(Gemma4TextConfig):
     """Gemma-4 text config extended with handoff-probe hyperparameters.
 
     Extra fields (all serialized to ``config.json``):
@@ -24,7 +24,7 @@ class GemmaHybridConfig(Gemma4TextConfig):
       projection (fixed by the released checkpoint).
     """
 
-    model_type = "gemma-hybrid"
+    model_type = "gemma-4-e2b-it-hybrid"
 
     probe_layer: int = 28
     probe_feature_size: int = 1536
@@ -43,4 +43,4 @@ class GemmaHybridConfig(Gemma4TextConfig):
         # class must stay constructible with pure defaults.
 
 
-__all__ = ["GemmaHybridConfig"]
+__all__ = ["Gemma4E2BItHybridConfig"]

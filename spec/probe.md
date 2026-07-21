@@ -1,6 +1,6 @@
 # Handoff probe contract
 
-This is the normative contract for running the released gemma-hybrid handoff
+This is the normative contract for running the released gemma-4-e2b-it-hybrid handoff
 probe in any inference engine. The reference implementation is
 [`src/cactus_hybrid/probe.py`](../src/cactus_hybrid/probe.py); the released
 checkpoint is [`src/cactus_hybrid/assets/gemma_e2b_probe.npz`](../src/cactus_hybrid/assets/)

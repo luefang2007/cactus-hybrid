@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 import torch
 
-from gemma_hybrid_vllm.probe import MAX_PROBE_ROWS, HandoffProbe
+from gemma_4_e2b_it_hybrid_vllm.probe import MAX_PROBE_ROWS, HandoffProbe
 
 # --- Locate the released probe checkpoint -------------------------------
 

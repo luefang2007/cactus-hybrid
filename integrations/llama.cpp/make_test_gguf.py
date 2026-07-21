@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fabricate a tiny random-weight gemma4-hybrid GGUF for smoke testing.
+"""Fabricate a tiny random-weight gemma-4-e2b-it-hybrid GGUF for smoke testing.
 
 The model is NOT meaningful: 4 layers, hidden 1536, 4 heads, random weights.
 Only two things are real:
@@ -9,11 +9,11 @@ Only two things are real:
 probe_layer is set to 2 (the KV drives the runtime; the real converter
 writes 28) so the probe path executes end to end:
 
-  llama-cli -m tiny-gemma4-hybrid.gguf -p "hi" -n 8
-  llama-server -m tiny-gemma4-hybrid.gguf  ->  "confidence" in responses
+  llama-cli -m tiny-gemma-4-e2b-it-hybrid.gguf -p "hi" -n 8 -st
+  llama-server -m tiny-gemma-4-e2b-it-hybrid.gguf  ->  "confidence" in responses
 
 Usage (venv with numpy + upstream gguf-py on sys.path):
-  python3 make_test_gguf.py [-o tiny-gemma4-hybrid.gguf]
+  python3 make_test_gguf.py [-o tiny-gemma-4-e2b-it-hybrid.gguf]
 """
 import argparse
 import os
@@ -26,7 +26,7 @@ import numpy as np
 import gguf
 from gguf import GGUFReader, GGUFWriter
 
-ARCH       = "gemma4-hybrid"
+ARCH       = "gemma-4-e2b-it-hybrid"
 VOCAB_SRC  = os.path.join(HERE, 'upstream', 'models', 'ggml-vocab-gemma-4.gguf')
 PROBE_NPZ  = os.path.join(HERE, '..', '..', 'src', 'cactus_hybrid', 'assets', 'gemma_e2b_probe.npz')
 
@@ -78,7 +78,7 @@ def load_vocab(path: str, n_vocab: int):
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument('-o', '--output', default=os.path.join(HERE, 'tiny-gemma4-hybrid.gguf'))
+    ap.add_argument('-o', '--output', default=os.path.join(HERE, 'tiny-gemma-4-e2b-it-hybrid.gguf'))
     args = ap.parse_args()
 
     rng = np.random.default_rng(42)
@@ -98,7 +98,7 @@ def main() -> int:
     w = GGUFWriter(args.output, ARCH)
 
     w.add_type('model')
-    w.add_name('tiny-gemma4-hybrid-test')
+    w.add_name('tiny-gemma-4-e2b-it-hybrid-test')
     w.add_file_type(gguf.LlamaFileType.MOSTLY_F16)
     w.add_quantization_version(2)
 

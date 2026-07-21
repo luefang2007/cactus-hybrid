@@ -97,7 +97,7 @@ def generate(*args, model=None, **kwargs):
     if args:
         if len(args) > 1:
             raise TypeError(
-                "gemma-hybrid generate accepts at most one positional argument (`inputs`); "
+                "gemma-4-e2b-it-hybrid generate accepts at most one positional argument (`inputs`); "
                 "pass everything else as keyword arguments"
             )
         if kwargs.get("inputs") is not None:

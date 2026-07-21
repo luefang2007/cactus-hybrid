@@ -25,7 +25,7 @@ its API layers once support lands).
 
 vLLM variant: the score arrives inside the response's existing
 `kv_transfer_params` extension dict as `{"confidence": 0.7812}` (delivered by
-the `gemma-hybrid-vllm` KV connector). Clients must accept both spellings.
+the `gemma-4-e2b-it-hybrid-vllm` KV connector). Clients must accept both spellings.
 
 ## 2. In-band trailer
 

@@ -1,6 +1,6 @@
 """Cactus-Compute/gemma-4-e2b-it-hybrid — Gemma-4 causal LM with a handoff probe.
 
-``GemmaHybridForCausalLM`` is the stock ``Gemma4ForCausalLM`` plus a small
+``Gemma4E2BItHybridForCausalLM`` is the stock ``Gemma4ForCausalLM`` plus a small
 "handoff probe" head (weight prefix ``handoff_probe.*``) that scores each
 generation with ``confidence = 1 - p_wrong``. Base weights keep identical keys,
 so the checkpoint is the stock checkpoint with eleven extra probe tensors.
@@ -33,9 +33,9 @@ from transformers.generation.utils import GenerationMixin
 from transformers.models.gemma4.modeling_gemma4 import Gemma4ForCausalLM
 
 try:
-    from .configuration_gemma_hybrid import GemmaHybridConfig
+    from .configuration_gemma_4_e2b_it_hybrid import Gemma4E2BItHybridConfig
 except ImportError:  # direct (non-package) execution
-    from configuration_gemma_hybrid import GemmaHybridConfig
+    from configuration_gemma_4_e2b_it_hybrid import Gemma4E2BItHybridConfig
 
 # Hidden widths of the probe MLP head, fixed by the released checkpoint.
 PROBE_HEAD_DIMS = (128, 64)
@@ -89,13 +89,13 @@ class HandoffProbe(nn.Module):
         return float(torch.sigmoid(logit)[0].item())
 
 
-class GemmaHybridForCausalLM(Gemma4ForCausalLM):
+class Gemma4E2BItHybridForCausalLM(Gemma4ForCausalLM):
     """Stock Gemma-4 causal LM plus the ``handoff_probe.*`` scoring head."""
 
-    config_class = GemmaHybridConfig
-    config: GemmaHybridConfig
+    config_class = Gemma4E2BItHybridConfig
+    config: Gemma4E2BItHybridConfig
 
-    def __init__(self, config: GemmaHybridConfig) -> None:
+    def __init__(self, config: Gemma4E2BItHybridConfig) -> None:
         if config.probe_feature_size != config.hidden_size:
             raise ValueError(
                 f"probe_feature_size={config.probe_feature_size} must equal "
@@ -161,4 +161,4 @@ class GemmaHybridForCausalLM(Gemma4ForCausalLM):
         return sequences, confidence
 
 
-__all__ = ["GemmaHybridForCausalLM", "HandoffProbe"]
+__all__ = ["Gemma4E2BItHybridForCausalLM", "HandoffProbe"]

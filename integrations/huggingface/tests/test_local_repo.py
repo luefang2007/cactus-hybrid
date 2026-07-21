@@ -1,4 +1,4 @@
-"""End-to-end validation of the gemma-hybrid Hugging Face repo, offline.
+"""End-to-end validation of the gemma-4-e2b-it-hybrid Hugging Face repo, offline.
 
 Builds a tiny random-weight Gemma-4 causal LM (2 layers, hidden 1536 so the
 real released probe npz applies, probe_layer overridden to 1), assembles the
@@ -136,7 +136,7 @@ def tiny_base(tmp_path_factory) -> Path:
 
 @pytest.fixture(scope="session")
 def built_repo(tiny_base, probe_npz, tmp_path_factory) -> Path:
-    out = tmp_path_factory.mktemp("gemma-hybrid-repo")
+    out = tmp_path_factory.mktemp("gemma-4-e2b-it-hybrid-repo")
     result = subprocess.run(
         [
             sys.executable,
@@ -180,11 +180,12 @@ def test_repo_layout(built_repo):
     for name in (
         "config.json",
         "model.safetensors",
-        "configuration_gemma_hybrid.py",
-        "modeling_gemma_hybrid.py",
+        "configuration_gemma_4_e2b_it_hybrid.py",
+        "modeling_gemma_4_e2b_it_hybrid.py",
         "README.md",
         "custom_generate/generate.py",
         "custom_generate/requirements.txt",
+        "gemma_4_e2b_it_hybrid.py",  # mlx-lm single-file model (model_file)
         "tokenizer.json",
         "tokenizer_config.json",
         "generation_config.json",
@@ -194,23 +195,24 @@ def test_repo_layout(built_repo):
 
 def test_config_contents(built_repo):
     config = json.loads((built_repo / "config.json").read_text())
-    assert config["model_type"] == "gemma-hybrid"
-    assert config["architectures"] == ["GemmaHybridForCausalLM"]
-    assert config["auto_map"]["AutoConfig"].startswith("configuration_gemma_hybrid.")
-    assert config["auto_map"]["AutoModelForCausalLM"].startswith("modeling_gemma_hybrid.")
+    assert config["model_type"] == "gemma-4-e2b-it-hybrid"
+    assert config["architectures"] == ["Gemma4E2BItHybridForCausalLM"]
+    assert config["auto_map"]["AutoConfig"].startswith("configuration_gemma_4_e2b_it_hybrid.")
+    assert config["auto_map"]["AutoModelForCausalLM"].startswith("modeling_gemma_4_e2b_it_hybrid.")
     assert config["probe_layer"] == TINY_PROBE_LAYER
     assert config["probe_feature_size"] == 1536
     assert config["probe_max_tokens"] == 1024
     assert config["hidden_size"] == 1536
     assert config["num_hidden_layers"] == 2
+    assert config["model_file"] == "gemma_4_e2b_it_hybrid.py"  # mlx-lm wiring
 
 
 def test_model_loads_with_probe_weights(loaded, probe_state, tiny_base):
     from safetensors.torch import load_file
 
     model, _ = loaded
-    assert type(model).__name__ == "GemmaHybridForCausalLM"
-    assert model.config.model_type == "gemma-hybrid"
+    assert type(model).__name__ == "Gemma4E2BItHybridForCausalLM"
+    assert model.config.model_type == "gemma-4-e2b-it-hybrid"
     assert model.config.probe_layer == TINY_PROBE_LAYER
 
     # Probe weights are exactly the released npz.

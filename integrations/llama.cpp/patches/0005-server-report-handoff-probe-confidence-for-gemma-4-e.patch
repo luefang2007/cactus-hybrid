@@ -1,8 +1,8 @@
-From a565245a913c0a386650f53e2021d28813f08b26 Mon Sep 17 00:00:00 2001
+From cb5b373105e86bed445a88b7be1de452bbfa3dc7 Mon Sep 17 00:00:00 2001
 From: jakmro <kubamroz124@gmail.com>
 Date: Tue, 21 Jul 2026 20:01:30 +0200
 Subject: [PATCH 5/6] server : report handoff probe confidence for
- gemma4-hybrid models
+ gemma-4-e2b-it-hybrid models
 
 Populate a confidence field (1 - p_wrong from the handoff probe) in
 completion results when the loaded model has a probe head:
@@ -23,7 +23,7 @@ from a previous generation. The field is omitted for non-hybrid models
  3 files changed, 26 insertions(+)
 
 diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
-index 715477e..6bea1b6 100644
+index 715477e..68d6f25 100644
 --- a/tools/server/server-context.cpp
 +++ b/tools/server/server-context.cpp
 @@ -11,6 +11,7 @@
@@ -50,7 +50,7 @@ index 715477e..6bea1b6 100644
          res->stop                  = slot.stop;
          res->post_sampling_probs   = slot.task->params.post_sampling_probs;
  
-+        // handoff probe confidence (gemma4-hybrid models only)
++        // handoff probe confidence (gemma-4-e2b-it-hybrid models only)
 +        if (llama_model_has_probe(model_tgt)) {
 +            res->confidence = llama_probe_confidence(slot.ctx_tgt, slot.id);
 +        }
@@ -103,14 +103,14 @@ index f017801..0e3dc2a 100644
      // extra fields for debugging purposes
      if (verbose && !deltas.empty()) {
 diff --git a/tools/server/server-task.h b/tools/server/server-task.h
-index c3eea2e..de088b5 100644
+index c3eea2e..cb3a6f0 100644
 --- a/tools/server/server-task.h
 +++ b/tools/server/server-task.h
 @@ -355,6 +355,9 @@ struct server_task_result_cmpl_final : server_task_result {
      std::string stopping_word;
      stop_type stop = STOP_TYPE_NONE;
  
-+    // handoff probe confidence (gemma4-hybrid models only), < 0 when unavailable
++    // handoff probe confidence (gemma-4-e2b-it-hybrid models only), < 0 when unavailable
 +    float confidence = -1.0f;
 +
      bool post_sampling_probs;

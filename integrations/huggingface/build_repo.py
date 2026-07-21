@@ -35,8 +35,8 @@ PROBE_CANDIDATES = (
 )
 
 CODE_FILES = (
-    "configuration_gemma_hybrid.py",
-    "modeling_gemma_hybrid.py",
+    "configuration_gemma_4_e2b_it_hybrid.py",
+    "modeling_gemma_4_e2b_it_hybrid.py",
     "README.md",
     "custom_generate/generate.py",
     "custom_generate/requirements.txt",
@@ -55,6 +55,14 @@ BASE_AUX_FILES = (
     "vocab.json",
     "merges.txt",
 )
+
+# --- MLX single-file model (mlx-lm `model_file` mechanism, >= 0.30.1) -------
+# The built repo ships mlx/gemma_4_e2b_it_hybrid.py at its root, and
+# config.json.template sets "model_file": "gemma_4_e2b_it_hybrid.py", so
+# `mlx_lm.load` builds the hybrid Model (with the probe) from this repo or any
+# conversion of it that preserves both. transformers ignores the extra key.
+MLX_MODEL_FILE = "gemma_4_e2b_it_hybrid.py"
+MLX_SOURCE = HERE / "mlx" / MLX_MODEL_FILE
 
 # Keys of the base config that must not leak into the hybrid config.
 STRIP_BASE_KEYS = (
@@ -256,6 +264,8 @@ def copy_code_and_aux(base_dir: Path, out_dir: Path) -> None:
         dst = out_dir / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
+    # Ship the mlx-lm single-file model referenced by config.json's "model_file".
+    shutil.copy2(MLX_SOURCE, out_dir / MLX_MODEL_FILE)
     for name in BASE_AUX_FILES:
         src = base_dir / name
         if src.exists():

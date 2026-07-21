@@ -68,8 +68,8 @@ disable).
 | [`conformance/`](conformance/) | pytest suite pinning probe math + wire formats; live-endpoint checker |
 | [`src/cactus_hybrid/`](src/cactus_hybrid/) | demo client, reference probe implementation |
 | [`integrations/huggingface/`](integrations/huggingface/) | HF model repo source (Transformers remote code, MLX model_file, repo build script) |
-| [`integrations/vllm/`](integrations/vllm/) | `gemma-hybrid-vllm` plugin package |
-| [`integrations/llama.cpp/`](integrations/llama.cpp/) | patch series adding the `gemma-hybrid` arch + `confidence` field |
+| [`integrations/vllm/`](integrations/vllm/) | `gemma-4-e2b-it-hybrid-vllm` plugin package |
+| [`integrations/llama.cpp/`](integrations/llama.cpp/) | patch series adding the `gemma-4-e2b-it-hybrid` arch + `confidence` field |
 | [`integrations/cactus/`](integrations/cactus/) | native probe files shipped in Cactus bundles |
 
 The integrations shrink as native support lands upstream — the end state for

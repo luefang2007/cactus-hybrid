@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "gemma-hybrid-vllm"
+name = "gemma-4-e2b-it-hybrid-vllm"
 version = "0.1.0"
 description = "vLLM plugin serving Cactus-Compute/gemma-4-e2b-it-hybrid with per-response handoff confidence"
 readme = "README.md"
@@ -17,10 +17,10 @@ authors = [{ name = "Cactus Compute" }]
 dependencies = ["vllm>=0.25.1,<0.26"]
 
 [project.entry-points."vllm.general_plugins"]
-register_gemma_hybrid = "gemma_hybrid_vllm:register"
+register_gemma_4_e2b_it_hybrid = "gemma_4_e2b_it_hybrid_vllm:register"
 
 [project.optional-dependencies]
 test = ["pytest", "numpy", "torch"]
 
 [tool.setuptools.packages.find]
-include = ["gemma_hybrid_vllm*"]
+include = ["gemma_4_e2b_it_hybrid_vllm*"]

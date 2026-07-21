@@ -1,10 +1,10 @@
-From 590de8f16ed009af7bb8c6e6b77ade71b8c1dd4c Mon Sep 17 00:00:00 2001
+From 813ff5e6e134caaee4ca9e8bba5ed9ff447992ee Mon Sep 17 00:00:00 2001
 From: jakmro <kubamroz124@gmail.com>
 Date: Tue, 21 Jul 2026 19:51:36 +0200
-Subject: [PATCH 3/6] llama : add gemma4-hybrid arch (gemma4 + handoff probe
- tensors)
+Subject: [PATCH 3/6] llama : add gemma-4-e2b-it-hybrid arch (gemma4 + handoff
+ probe tensors)
 
-New LLM_ARCH_GEMMA4_HYBRID ("gemma4-hybrid"): identical to gemma4 plus
+New LLM_ARCH_GEMMA_4_E2B_IT_HYBRID ("gemma-4-e2b-it-hybrid"): identical to gemma4 plus
 a small handoff-probe head (probe.norm, probe.proj, probe.attn_q,
 probe.head0/1/2) and two KV keys (probe_layer, default 28, and
 probe_tokens_max, default 1024).
@@ -16,26 +16,26 @@ The probe tensors are classified LLM_TENSOR_LAYER_INPUT so they stay in
 host memory for the CPU-side probe runtime, are always kept in F32 by
 llama-quantize, and require probe_layer + 1 < n_layer at load time.
 ---
- src/llama-arch.cpp           | 16 +++++++++++
- src/llama-arch.h             |  9 +++++++
- src/llama-hparams.h          |  4 +++
- src/llama-model.cpp          |  5 +++-
- src/llama-model.h            | 13 +++++++++
- src/llama-quant.cpp          |  3 +++
- src/models/gemma4-hybrid.cpp | 51 ++++++++++++++++++++++++++++++++++++
- src/models/models.h          | 11 ++++++++
+ src/llama-arch.cpp                   | 16 +++++++++
+ src/llama-arch.h                     |  9 +++++
+ src/llama-hparams.h                  |  4 +++
+ src/llama-model.cpp                  |  5 ++-
+ src/llama-model.h                    | 13 +++++++
+ src/llama-quant.cpp                  |  3 ++
+ src/models/gemma-4-e2b-it-hybrid.cpp | 51 ++++++++++++++++++++++++++++
+ src/models/models.h                  | 11 ++++++
  8 files changed, 111 insertions(+), 1 deletion(-)
- create mode 100644 src/models/gemma4-hybrid.cpp
+ create mode 100644 src/models/gemma-4-e2b-it-hybrid.cpp
 
 diff --git a/src/llama-arch.cpp b/src/llama-arch.cpp
-index 7296860..394364f 100644
+index 7296860..e034b23 100644
 --- a/src/llama-arch.cpp
 +++ b/src/llama-arch.cpp
 @@ -57,6 +57,7 @@ static const std::map<llm_arch, const char *> LLM_ARCH_NAMES = {
      { LLM_ARCH_GEMMA3N,          "gemma3n"          },
      { LLM_ARCH_GEMMA4,           "gemma4"           },
      { LLM_ARCH_GEMMA4_ASSISTANT, "gemma4-assistant" },
-+    { LLM_ARCH_GEMMA4_HYBRID,    "gemma4-hybrid"    },
++    { LLM_ARCH_GEMMA_4_E2B_IT_HYBRID,    "gemma-4-e2b-it-hybrid"    },
      { LLM_ARCH_GEMMA_EMBEDDING,  "gemma-embedding"  },
      { LLM_ARCH_STARCODER2,       "starcoder2"       },
      { LLM_ARCH_MAMBA,            "mamba"            },
@@ -65,7 +65,7 @@ index 7296860..394364f 100644
      // eagle3
      {LLM_TENSOR_FC,                         {LLM_TENSOR_LAYER_OUTPUT,    GGML_OP_MUL_MAT}},
      {LLM_TENSOR_D2T,                        {LLM_TENSOR_LAYER_OUTPUT,    GGML_OP_GET_ROWS}},
-+    // gemma4-hybrid handoff probe (runs on the CPU, keep the tensors on the input/CPU buffer)
++    // gemma-4-e2b-it-hybrid handoff probe (runs on the CPU, keep the tensors on the input/CPU buffer)
 +    {LLM_TENSOR_PROBE_NORM,                 {LLM_TENSOR_LAYER_INPUT,     GGML_OP_MUL}},
 +    {LLM_TENSOR_PROBE_PROJ,                 {LLM_TENSOR_LAYER_INPUT,     GGML_OP_MUL_MAT}},
 +    {LLM_TENSOR_PROBE_ATTN_Q,               {LLM_TENSOR_LAYER_INPUT,     GGML_OP_MUL}},
@@ -76,14 +76,14 @@ index 7296860..394364f 100644
  
  LLM_KV::LLM_KV(llm_arch arch, const char * suffix) : arch(arch), suffix(suffix) {}
 diff --git a/src/llama-arch.h b/src/llama-arch.h
-index b74d53a..9a3818c 100644
+index b74d53a..74fa47e 100644
 --- a/src/llama-arch.h
 +++ b/src/llama-arch.h
 @@ -62,6 +62,7 @@ enum llm_arch {
      LLM_ARCH_GEMMA3N,
      LLM_ARCH_GEMMA4,
      LLM_ARCH_GEMMA4_ASSISTANT,
-+    LLM_ARCH_GEMMA4_HYBRID,
++    LLM_ARCH_GEMMA_4_E2B_IT_HYBRID,
      LLM_ARCH_GEMMA_EMBEDDING,
      LLM_ARCH_STARCODER2,
      LLM_ARCH_MAMBA,
@@ -110,14 +110,14 @@ index b74d53a..9a3818c 100644
  
  
 diff --git a/src/llama-hparams.h b/src/llama-hparams.h
-index 8be5f28..144017a 100644
+index 8be5f28..ef3e50e 100644
 --- a/src/llama-hparams.h
 +++ b/src/llama-hparams.h
 @@ -254,6 +254,10 @@ struct llama_hparams {
      // gemma4 per-layer embedding
      uint32_t n_embd_per_layer = 0;
  
-+    // gemma4-hybrid handoff probe
++    // gemma-4-e2b-it-hybrid handoff probe
 +    uint32_t probe_layer      = 0; // decoder layer whose residual output feeds the probe
 +    uint32_t probe_tokens_max = 0; // max token rows accumulated per sequence
 +
@@ -125,15 +125,15 @@ index 8be5f28..144017a 100644
      // ref: https://github.com/ggml-org/llama.cpp/pull/8141
      llama_token dec_start_token_id = LLAMA_TOKEN_NULL;
 diff --git a/src/llama-model.cpp b/src/llama-model.cpp
-index 4c10e41..34bdc56 100644
+index 4c10e41..b4691e9 100644
 --- a/src/llama-model.cpp
 +++ b/src/llama-model.cpp
 @@ -142,6 +142,8 @@ static llama_model * llama_model_mapping(llm_arch arch, const llama_model_params
              return new llama_model_gemma4(params);
          case LLM_ARCH_GEMMA4_ASSISTANT:
              return new llama_model_gemma4_assistant(params);
-+        case LLM_ARCH_GEMMA4_HYBRID:
-+            return new llama_model_gemma4_hybrid(params);
++        case LLM_ARCH_GEMMA_4_E2B_IT_HYBRID:
++            return new llama_model_gemma_4_e2b_it_hybrid(params);
          case LLM_ARCH_GEMMA_EMBEDDING:
              return new llama_model_gemma_embedding(params);
          case LLM_ARCH_STARCODER2:
@@ -142,7 +142,7 @@ index 4c10e41..34bdc56 100644
                      llama_kv_cache::layer_share_cb share = nullptr;
  
 -                    if (arch == LLM_ARCH_GEMMA3N || arch == LLM_ARCH_GEMMA4) {
-+                    if (arch == LLM_ARCH_GEMMA3N || arch == LLM_ARCH_GEMMA4 || arch == LLM_ARCH_GEMMA4_HYBRID) {
++                    if (arch == LLM_ARCH_GEMMA3N || arch == LLM_ARCH_GEMMA4 || arch == LLM_ARCH_GEMMA_4_E2B_IT_HYBRID) {
                          reuse = [&](uint32_t il) {
                              GGML_ASSERT(hparams.n_layer_kv_from_start >= 2);
  
@@ -150,19 +150,19 @@ index 4c10e41..34bdc56 100644
          case LLM_ARCH_GEMMA3N:
          case LLM_ARCH_GEMMA4:
          case LLM_ARCH_GEMMA4_ASSISTANT:
-+        case LLM_ARCH_GEMMA4_HYBRID:
++        case LLM_ARCH_GEMMA_4_E2B_IT_HYBRID:
          case LLM_ARCH_GEMMA_EMBEDDING:
          case LLM_ARCH_STARCODER2:
          case LLM_ARCH_OPENELM:
 diff --git a/src/llama-model.h b/src/llama-model.h
-index 45b054c..adbf48c 100644
+index 45b054c..e20eb27 100644
 --- a/src/llama-model.h
 +++ b/src/llama-model.h
 @@ -599,6 +599,19 @@ struct llama_model {
      struct ggml_tensor * fc  = nullptr;  // feature fusion layer
      struct ggml_tensor * d2t = nullptr;  // draft to target vocabulary mapping
  
-+    // gemma4-hybrid handoff probe (consumed by the CPU-side probe runtime)
++    // gemma-4-e2b-it-hybrid handoff probe (consumed by the CPU-side probe runtime)
 +    struct ggml_tensor * probe_norm    = nullptr;
 +    struct ggml_tensor * probe_norm_b  = nullptr;
 +    struct ggml_tensor * probe_proj    = nullptr;
@@ -179,28 +179,28 @@ index 45b054c..adbf48c 100644
      std::vector<int32_t> target_layer_ids;
  
 diff --git a/src/llama-quant.cpp b/src/llama-quant.cpp
-index b187f5d..38f5caa 100644
+index b187f5d..4a79ec3 100644
 --- a/src/llama-quant.cpp
 +++ b/src/llama-quant.cpp
 @@ -316,6 +316,9 @@ static bool tensor_allows_quantization(const llama_model_quantize_params * param
      // these are not too big so keep them as it is
      quantize &= name.find("per_layer_model_proj") == std::string::npos;
  
-+    // gemma4-hybrid handoff probe head runs in float32 on the CPU
++    // gemma-4-e2b-it-hybrid handoff probe head runs in float32 on the CPU
 +    quantize &= name.compare(0, 6, "probe.") != 0;
 +
      // do not quantize positional embeddings and token types (BERT)
      quantize &= name != LLM_TN(arch)(LLM_TENSOR_POS_EMBD,    "weight");
      quantize &= name != LLM_TN(arch)(LLM_TENSOR_TOKEN_TYPES, "weight");
-diff --git a/src/models/gemma4-hybrid.cpp b/src/models/gemma4-hybrid.cpp
+diff --git a/src/models/gemma-4-e2b-it-hybrid.cpp b/src/models/gemma-4-e2b-it-hybrid.cpp
 new file mode 100644
-index 0000000..1bff2d0
+index 0000000..4c601bf
 --- /dev/null
-+++ b/src/models/gemma4-hybrid.cpp
++++ b/src/models/gemma-4-e2b-it-hybrid.cpp
 @@ -0,0 +1,51 @@
 +#include "models.h"
 +
-+// gemma4-hybrid: standard gemma4 plus a small "handoff probe" head that
++// gemma-4-e2b-it-hybrid: standard gemma4 plus a small "handoff probe" head that
 +// estimates the probability that the on-device answer is wrong. The probe
 +// consumes the residual-stream output of decoder layer hparams.probe_layer
 +// (i.e. the input of layer probe_layer + 1, see llm_graph_result::t_layer_inp)
@@ -212,7 +212,7 @@ index 0000000..1bff2d0
 +static constexpr int64_t n_probe_h0   = 128;
 +static constexpr int64_t n_probe_h1   = 64;
 +
-+void llama_model_gemma4_hybrid::load_arch_hparams(llama_model_loader & ml) {
++void llama_model_gemma_4_e2b_it_hybrid::load_arch_hparams(llama_model_loader & ml) {
 +    llama_model_gemma4::load_arch_hparams(ml);
 +
 +    hparams.probe_layer      = 28;
@@ -222,11 +222,11 @@ index 0000000..1bff2d0
 +    ml.get_key(LLM_KV_PROBE_TOKENS_MAX, hparams.probe_tokens_max, false);
 +
 +    if (hparams.probe_layer + 1 >= hparams.n_layer()) {
-+        throw std::runtime_error("gemma4-hybrid requires probe_layer + 1 < n_layer");
++        throw std::runtime_error("gemma-4-e2b-it-hybrid requires probe_layer + 1 < n_layer");
 +    }
 +}
 +
-+void llama_model_gemma4_hybrid::load_arch_tensors(llama_model_loader & ml) {
++void llama_model_gemma_4_e2b_it_hybrid::load_arch_tensors(llama_model_loader & ml) {
 +    llama_model_gemma4::load_arch_tensors(ml);
 +
 +    const int64_t n_embd = hparams.n_embd;
@@ -250,7 +250,7 @@ index 0000000..1bff2d0
 +    probe_head2_b = create_tensor(tn(LLM_TENSOR_PROBE_HEAD_2, "bias"),   {1}, 0);
 +}
 diff --git a/src/models/models.h b/src/models/models.h
-index a86ae05..6ec936d 100644
+index a86ae05..cdca11b 100644
 --- a/src/models/models.h
 +++ b/src/models/models.h
 @@ -822,6 +822,17 @@ struct llama_model_gemma4 : public llama_model_base {
@@ -258,8 +258,8 @@ index a86ae05..6ec936d 100644
  
  
 +// gemma4 + handoff probe head (extra small tensors consumed by the CPU-side probe runtime)
-+struct llama_model_gemma4_hybrid : public llama_model_gemma4 {
-+    llama_model_gemma4_hybrid(const struct llama_model_params & params) : llama_model_gemma4(params) {}
++struct llama_model_gemma_4_e2b_it_hybrid : public llama_model_gemma4 {
++    llama_model_gemma_4_e2b_it_hybrid(const struct llama_model_params & params) : llama_model_gemma4(params) {}
 +    void load_arch_hparams(llama_model_loader & ml) override;
 +    void load_arch_tensors(llama_model_loader & ml) override;
 +

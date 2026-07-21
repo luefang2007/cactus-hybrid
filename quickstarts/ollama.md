@@ -8,7 +8,7 @@ Status: **not yet available — honestly gated.** Ollama runs stock upstream
 `llama-server` internally (since v0.30.0) and pins a llama.cpp version, so
 support arrives by:
 
-1. the `gemma-hybrid` architecture merging into llama.cpp
+1. the `gemma-4-e2b-it-hybrid` architecture merging into llama.cpp
    (our patch series in `integrations/llama.cpp/` is the submission),
 2. Ollama bumping its pinned `LLAMA_CPP_VERSION`,
 3. a small Ollama-side PR plumbing the `confidence` field through

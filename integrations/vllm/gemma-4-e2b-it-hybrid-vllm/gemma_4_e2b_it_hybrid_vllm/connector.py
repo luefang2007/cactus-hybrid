@@ -1,4 +1,4 @@
-"""GemmaHybridConnector: KV connector that returns per-request confidence.
+"""Gemma4E2BItHybridConnector: KV connector that returns per-request confidence.
 
 Modeled on vLLM's ``ExampleHiddenStatesConnector`` (extract_hidden_states
 feature): per-request data is addressed by KV-cache block ids, and the
@@ -18,7 +18,7 @@ Serve flag (the connector is OPTIONAL — without it the model serves plain
 text with no confidence):
 
     vllm serve Cactus-Compute/gemma-4-e2b-it-hybrid \
-      --kv-transfer-config '{"kv_connector": "GemmaHybridConnector", "kv_role": "kv_both", "kv_connector_module_path": "gemma_hybrid_vllm.connector"}'
+      --kv-transfer-config '{"kv_connector": "Gemma4E2BItHybridConnector", "kv_role": "kv_both", "kv_connector_module_path": "gemma_4_e2b_it_hybrid_vllm.connector"}'
 
 Requires the scheduler and GPU worker in one process (default single-GPU
 ``UniProcExecutor``). With multi-process executors the connector degrades
@@ -54,11 +54,11 @@ if TYPE_CHECKING:
 logger = init_logger(__name__)
 
 
-class GemmaHybridConnectorMetadata(KVConnectorMetadata):
+class Gemma4E2BItHybridConnectorMetadata(KVConnectorMetadata):
     """No per-step scheduler->worker metadata is needed."""
 
 
-class GemmaHybridConnector(KVConnectorBase_V1, SupportsHMA):
+class Gemma4E2BItHybridConnector(KVConnectorBase_V1, SupportsHMA):
     """Store-nothing connector: reads the in-process probe-feature cache at
     request finish and emits ``{"confidence": <float>}``."""
 
@@ -124,7 +124,7 @@ class GemmaHybridConnector(KVConnectorBase_V1, SupportsHMA):
     def build_connector_meta(
         self, scheduler_output: SchedulerOutput
     ) -> KVConnectorMetadata:
-        return GemmaHybridConnectorMetadata()
+        return Gemma4E2BItHybridConnectorMetadata()
 
     def request_finished(
         self,
@@ -165,7 +165,7 @@ class GemmaHybridConnector(KVConnectorBase_V1, SupportsHMA):
                 self._block_size = int(group.kv_cache_spec.block_size)
                 return self._group_id, self._block_size
         logger.warning_once(
-            "gemma-hybrid: probe slot layer %s not found in any KV cache "
+            "gemma-4-e2b-it-hybrid: probe slot layer %s not found in any KV cache "
             "group; confidence disabled.",
             state.slot_layer_name,
         )
@@ -175,8 +175,8 @@ class GemmaHybridConnector(KVConnectorBase_V1, SupportsHMA):
         if not self._warned_no_state:
             self._warned_no_state = True
             logger.warning(
-                "gemma-hybrid: no in-process probe state found. The "
-                "GemmaHybridConnector needs the scheduler and GPU worker in "
+                "gemma-4-e2b-it-hybrid: no in-process probe state found. The "
+                "Gemma4E2BItHybridConnector needs the scheduler and GPU worker in "
                 "the same process (single-GPU UniProcExecutor; TP/PP = 1). "
                 "Responses will carry confidence: null."
             )
@@ -231,7 +231,7 @@ class GemmaHybridConnector(KVConnectorBase_V1, SupportsHMA):
             return 1.0 - float(p_wrong)
         except Exception:
             logger.exception(
-                "gemma-hybrid: probe finalization failed for request %s "
+                "gemma-4-e2b-it-hybrid: probe finalization failed for request %s "
                 "(group %d); returning confidence: null.",
                 request.request_id,
                 group_id,

@@ -1,7 +1,7 @@
 """Cactus-Compute/gemma-4-e2b-it-hybrid — single-file mlx-lm model (``model_file`` mechanism).
 
 Drop this file into the converted MLX repo and add ``"model_file":
-"gemma_hybrid.py"`` to its ``config.json`` (mlx-lm >= 0.30.1, the mechanism
+"gemma_4_e2b_it_hybrid.py"`` to its ``config.json`` (mlx-lm >= 0.30.1, the mechanism
 from mlx-lm PR #830). ``mlx_lm.load`` then builds ``Model``/``ModelArgs`` from
 this file instead of the built-in ``gemma4_text`` classes.
 
@@ -48,7 +48,7 @@ from mlx_lm.models import gemma4_text
 
 @dataclass
 class ModelArgs(gemma4_text.ModelArgs):
-    model_type: str = "gemma-hybrid"
+    model_type: str = "gemma-4-e2b-it-hybrid"
     probe_layer: int = 28
     probe_feature_size: int = 1536
     probe_max_tokens: int = 1024

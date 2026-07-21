@@ -14,7 +14,7 @@ def sse(chunks: list[dict]) -> bytes:
     return "".join(lines).encode()
 
 
-def engine(chunks: list[dict], model: str = "gemma-hybrid") -> httpx.MockTransport:
+def engine(chunks: list[dict], model: str = "gemma-4-e2b-it-hybrid") -> httpx.MockTransport:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/models"):
             return httpx.Response(200, json={"data": [{"id": model}]})
@@ -92,5 +92,5 @@ def test_reasoning_channel() -> None:
 
 
 def test_model_discovery() -> None:
-    endpoint = ChatEndpoint("http://mock/v1", transport=engine([], model="gemma-hybrid-q4"))
-    assert endpoint.discover_model() == "gemma-hybrid-q4"
+    endpoint = ChatEndpoint("http://mock/v1", transport=engine([], model="gemma-4-e2b-it-hybrid-q4"))
+    assert endpoint.discover_model() == "gemma-4-e2b-it-hybrid-q4"

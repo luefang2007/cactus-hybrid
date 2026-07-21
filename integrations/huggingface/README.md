@@ -1,4 +1,4 @@
-# Hugging Face integration for gemma-hybrid
+# Hugging Face integration for gemma-4-e2b-it-hybrid
 
 Everything needed to publish and run `Cactus-Compute/gemma-4-e2b-it-hybrid`
 (google/gemma-4-E2B-it + the handoff probe, `confidence = 1 - p_wrong`) with
@@ -10,20 +10,20 @@ Everything needed to publish and run `Cactus-Compute/gemma-4-e2b-it-hybrid`
 | Path | What it is |
 |---|---|
 | `gemma-4-e2b-it-hybrid/` | Files destined **verbatim** for the HF model-repo root |
-| `gemma-hybrid/configuration_gemma_hybrid.py` | `GemmaHybridConfig` — subclasses the stock `Gemma4TextConfig`; `model_type "gemma-hybrid"`; probe hyperparams (`probe_layer=28`, `probe_feature_size=1536`, `probe_max_tokens=1024`, `probe_proj_dim=32`); `probe_layer` is configurable (tests use 1) |
-| `gemma-hybrid/modeling_gemma_hybrid.py` | `GemmaHybridForCausalLM` — subclasses the stock `Gemma4ForCausalLM`; probe under the `handoff_probe.*` weight prefix (base keys unchanged); forward-hook capture of layer-`probe_layer` outputs (one `[1, hidden]` row per decode step, never the full hidden-state stack); public `generate_with_confidence(...) -> (sequences, confidence)` |
+| `gemma-4-e2b-it-hybrid/configuration_gemma_4_e2b_it_hybrid.py` | `Gemma4E2BItHybridConfig` — subclasses the stock `Gemma4TextConfig`; `model_type "gemma-4-e2b-it-hybrid"`; probe hyperparams (`probe_layer=28`, `probe_feature_size=1536`, `probe_max_tokens=1024`, `probe_proj_dim=32`); `probe_layer` is configurable (tests use 1) |
+| `gemma-4-e2b-it-hybrid/modeling_gemma_4_e2b_it_hybrid.py` | `Gemma4E2BItHybridForCausalLM` — subclasses the stock `Gemma4ForCausalLM`; probe under the `handoff_probe.*` weight prefix (base keys unchanged); forward-hook capture of layer-`probe_layer` outputs (one `[1, hidden]` row per decode step, never the full hidden-state stack); public `generate_with_confidence(...) -> (sequences, confidence)` |
 | `gemma-4-e2b-it-hybrid/custom_generate/generate.py` | Hub `custom_generate` override: stock decode loop, computes confidence, default return stays a **plain sequences tensor** (required by `transformers serve`), appends the in-band trailer `\n[[hybrid:confidence=0.7812]]` to the sequences and pushes it through the `streamer` when one is passed; `return_confidence=True` returns a rich output with the raw float; `emit_trailer=False` opts out |
 | `gemma-4-e2b-it-hybrid/custom_generate/requirements.txt` | `transformers>=5,<6` |
-| `gemma-4-e2b-it-hybrid/config.json.template` | auto_map (AutoConfig + AutoModelForCausalLM), `architectures ["GemmaHybridForCausalLM"]`, model_type, probe params; remaining fields merged from the base config at build time |
+| `gemma-4-e2b-it-hybrid/config.json.template` | auto_map (AutoConfig + AutoModelForCausalLM), `architectures ["Gemma4E2BItHybridForCausalLM"]`, model_type, probe params, `"model_file": "gemma_4_e2b_it_hybrid.py"` (mlx-lm wiring); remaining fields merged from the base config at build time |
 | `gemma-4-e2b-it-hybrid/README.md` | The HF model card (serve/chat usage, Python usage, trailer format, `--continuous-batching` limitation) |
-| `mlx/gemma_hybrid.py` | Single-file `mlx-lm` model (`model_file` mechanism, mlx-lm >= 0.30.1): `ModelArgs.from_dict` + `Model` wrapping `mlx_lm.models.gemma4_text`, per-step layer capture, `model.last_confidence`. No trailer — a Model cannot inject tokens, so server surfacing is Python-API only for MLX today |
-| `build_repo.py` | Assembles a local HF repo dir: merges the probe npz into safetensors as `handoff_probe.*`, writes `config.json` from template + base config, copies code/custom_generate/tokenizer/chat template; `--push <repo_id>` guarded behind `HF_TOKEN` |
+| `mlx/gemma_4_e2b_it_hybrid.py` | Single-file `mlx-lm` model (`model_file` mechanism, mlx-lm >= 0.30.1): `ModelArgs.from_dict` + `Model` wrapping `mlx_lm.models.gemma4_text`, per-step layer capture, `model.last_confidence`. No trailer — a Model cannot inject tokens, so server surfacing is Python-API only for MLX today. Copied into the built repo root and referenced by config.json's `model_file` |
+| `build_repo.py` | Assembles a local HF repo dir: merges the probe npz into safetensors as `handoff_probe.*`, writes `config.json` from template + base config, copies code/custom_generate/tokenizer/chat template and the mlx `model_file`; `--push <repo_id>` guarded behind `HF_TOKEN` |
 | `tests/test_local_repo.py` | End-to-end offline validation of the transformers repo (see below) |
 | `tests/test_mlx_model.py` | Validation of the mlx-lm single-file model (Apple Silicon only) |
 
 ## Test status
 
-All green as of 2026-07-21 on macOS / Python 3.12.13:
+All green as of 2026-07-22 on macOS / Python 3.12.13:
 
 - `tests/test_local_repo.py` — **9 passed** against `transformers==5.5.4`,
   `torch 2.13.0`, `numpy 2.5.1` (CPU only, no gated downloads).
@@ -61,7 +61,7 @@ lookahead.
 ## Building the real repo (not run here)
 
 ```bash
-python build_repo.py --base google/gemma-4-E2B-it --out ./gemma-hybrid-repo
+python build_repo.py --base google/gemma-4-E2B-it --out ./gemma-4-e2b-it-hybrid-repo
 # optional upload (requires HF_TOKEN):
 HF_TOKEN=... python build_repo.py --base ... --out ... --push Cactus-Compute/gemma-4-e2b-it-hybrid
 ```

@@ -1,10 +1,10 @@
-From 38c466aa8070168ced2d0c9cfba2a6b99fa62142 Mon Sep 17 00:00:00 2001
+From 49b99059033284bbe9204974af1c1d1bc47a03b2 Mon Sep 17 00:00:00 2001
 From: jakmro <kubamroz124@gmail.com>
 Date: Tue, 21 Jul 2026 19:47:42 +0200
-Subject: [PATCH 2/6] conversion : support GemmaHybridForCausalLM
- (gemma4-hybrid)
+Subject: [PATCH 2/6] conversion : support Gemma4E2BItHybridForCausalLM
+ (gemma-4-e2b-it-hybrid)
 
-Register a GemmaHybridModel converter (subclass of Gemma4Model) that
+Register a Gemma4E2BItHybridModel converter (subclass of Gemma4Model) that
 emits the standard gemma4 weights plus the handoff-probe tensors,
 renaming the HF handoff_probe.* names to the gguf probe.* names and
 forcing them to F32 (the probe head runs in float32 on the CPU).
@@ -17,28 +17,28 @@ Writes {arch}.probe_layer (default 28) and {arch}.probe_tokens_max
  2 files changed, 43 insertions(+)
 
 diff --git a/conversion/__init__.py b/conversion/__init__.py
-index 465c010..aa5de30 100644
+index 465c010..e880a62 100644
 --- a/conversion/__init__.py
 +++ b/conversion/__init__.py
 @@ -86,6 +86,7 @@ TEXT_MODEL_MAP: dict[str, str] = {
      "Gemma4UnifiedForConditionalGeneration": "gemma",
      "Gemma4UnifiedAssistantForCausalLM": "gemma",
      "GemmaForCausalLM": "gemma",
-+    "GemmaHybridForCausalLM": "gemma",
++    "Gemma4E2BItHybridForCausalLM": "gemma",
      "Glm4ForCausalLM": "glm",
      "Glm4MoeForCausalLM": "glm",
      "Glm4MoeLiteForCausalLM": "glm",
 diff --git a/conversion/gemma.py b/conversion/gemma.py
-index c552df7..5fcfbe4 100644
+index c552df7..b1afd31 100644
 --- a/conversion/gemma.py
 +++ b/conversion/gemma.py
 @@ -805,6 +805,48 @@ class Gemma4AssistantModel(Gemma4Model):
          self.gguf_writer.add_nextn_predict_layers(self.block_count)
  
  
-+@ModelBase.register("GemmaHybridForCausalLM")
-+class GemmaHybridModel(Gemma4Model):
-+    model_arch = gguf.MODEL_ARCH.GEMMA4_HYBRID
++@ModelBase.register("Gemma4E2BItHybridForCausalLM")
++class Gemma4E2BItHybridModel(Gemma4Model):
++    model_arch = gguf.MODEL_ARCH.GEMMA_4_E2B_IT_HYBRID
 +
 +    # HF checkpoint name -> (gguf tensor, suffix)
 +    # the head is an nn.Sequential(Linear, ReLU, Linear, ReLU, Linear), hence indices 0/2/4

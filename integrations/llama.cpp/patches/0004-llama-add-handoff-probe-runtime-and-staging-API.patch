@@ -1,17 +1,17 @@
-From 0d098785901950725fa5b238ede434f748b7885f Mon Sep 17 00:00:00 2001
+From 20a7b132b871a5877ba8d66950fa7d7f7f325f3e Mon Sep 17 00:00:00 2001
 From: jakmro <kubamroz124@gmail.com>
 Date: Tue, 21 Jul 2026 19:57:50 +0200
 Subject: [PATCH 4/6] llama : add handoff probe runtime and staging API
 
 New llama_probe (src/llama-probe.{h,cpp}): CPU float32 implementation of
-the gemma4-hybrid handoff probe. Per output row it applies
+the gemma-4-e2b-it-hybrid handoff probe. Per output row it applies
 LayerNorm + projection + relu and an attention score; per sequence it
 accumulates the projected rows and raw scores (capped at
 probe_tokens_max) and finalizes with softmax pooling + a small MLP head
 into p_wrong. Reductions use double accumulators, every intermediate is
 rounded to float32.
 
-llama_context owns one llama_probe for gemma4-hybrid models. After each
+llama_context owns one llama_probe for gemma-4-e2b-it-hybrid models. After each
 ubatch it feeds the output-flagged rows of the probe layer input
 (llm_graph_result::t_layer_inp[probe_layer + 1], kept readable via
 ggml_set_output through the new cparams.probe_layer_inp) to the probe,
@@ -48,7 +48,7 @@ index 320784c..c42b6f7 100644
              llama-sampler.cpp
              llama-vocab.cpp
 diff --git a/src/llama-context.cpp b/src/llama-context.cpp
-index eed041e..2d1f77d 100644
+index eed041e..69c755a 100644
 --- a/src/llama-context.cpp
 +++ b/src/llama-context.cpp
 @@ -9,6 +9,7 @@
@@ -72,7 +72,7 @@ index eed041e..2d1f77d 100644
  
      cparams.ctx_other = nullptr;
  
-+    if (model.arch == LLM_ARCH_GEMMA4_HYBRID) {
++    if (model.arch == LLM_ARCH_GEMMA_4_E2B_IT_HYBRID) {
 +        // keep the graph output marking independent of whether the weights are
 +        // readable so that memory estimation matches the real context
 +        cparams.probe_layer_inp = (int32_t) hparams.probe_layer + 1;
@@ -114,7 +114,7 @@ index eed041e..2d1f77d 100644
  
          extract_layer_inputs(res, n_tokens_prev, ubatch.n_tokens);
  
-+        // feed the handoff probe (gemma4-hybrid)
++        // feed the handoff probe (gemma-4-e2b-it-hybrid)
 +        if (probe) {
 +            probe_accept(res, ubatch);
 +        }
@@ -194,7 +194,7 @@ index eed041e..2d1f77d 100644
      return ctx->set_sampler(seq_id, smpl);
  }
 diff --git a/src/llama-context.h b/src/llama-context.h
-index bf91daa..c6d4a99 100644
+index bf91daa..3b150fa 100644
 --- a/src/llama-context.h
 +++ b/src/llama-context.h
 @@ -15,6 +15,7 @@
@@ -209,7 +209,7 @@ index bf91daa..c6d4a99 100644
  
      float * get_embeddings_layer_inp(uint32_t lid);
  
-+    // handoff probe (gemma4-hybrid)
++    // handoff probe (gemma-4-e2b-it-hybrid)
 +    float probe_confidence(llama_seq_id seq_id) const;
 +    void  probe_reset(llama_seq_id seq_id);
 +
@@ -220,7 +220,7 @@ index bf91daa..c6d4a99 100644
      // from backend into host-side embd_layer_inp buffers
      void extract_layer_inputs(const llm_graph_result * res, size_t token_offset, size_t n_tokens);
  
-+    // feed the output-flagged rows of the probe layer input to the handoff probe (gemma4-hybrid)
++    // feed the output-flagged rows of the probe layer input to the handoff probe (gemma-4-e2b-it-hybrid)
 +    void probe_accept(const llm_graph_result * res, const llama_ubatch & ubatch);
 +
      //
@@ -230,27 +230,27 @@ index bf91daa..c6d4a99 100644
      // populated only when pooling_type != LLAMA_POOLING_TYPE_NONE
      std::map<llama_seq_id, std::vector<float>> embd_seq;
  
-+    // handoff probe runtime, set only for gemma4-hybrid models
++    // handoff probe runtime, set only for gemma-4-e2b-it-hybrid models
 +    std::unique_ptr<llama_probe> probe;
 +
      // reuse the batch_allocr to avoid unnecessary memory allocations
      std::unique_ptr<llama_batch_allocr> balloc;
  
 diff --git a/src/llama-cparams.h b/src/llama-cparams.h
-index 5018170..a90add7 100644
+index 5018170..8556bbb 100644
 --- a/src/llama-cparams.h
 +++ b/src/llama-cparams.h
 @@ -55,6 +55,8 @@ struct llama_cparams {
  
      std::vector<bool> embeddings_layer_inp; // [n_layer()] extract input embeddings for layer
  
-+    int32_t probe_layer_inp; // >= 0: layer whose input feeds the handoff probe (gemma4-hybrid)
++    int32_t probe_layer_inp; // >= 0: layer whose input feeds the handoff probe (gemma-4-e2b-it-hybrid)
 +
      enum llama_context_type ctx_type;
      enum llama_pooling_type pooling_type;
  
 diff --git a/src/llama-ext.h b/src/llama-ext.h
-index 348bbae..b8e3f88 100644
+index 348bbae..902c466 100644
 --- a/src/llama-ext.h
 +++ b/src/llama-ext.h
 @@ -116,6 +116,21 @@ LLAMA_API float * llama_get_embeddings_layer_inp(struct llama_context * ctx, uin
@@ -258,7 +258,7 @@ index 348bbae..b8e3f88 100644
  LLAMA_API llama_context * llama_get_ctx_other(struct llama_context * ctx);
  
 +//
-+// handoff probe (gemma4-hybrid)
++// handoff probe (gemma-4-e2b-it-hybrid)
 +//
 +
 +// returns true if the model has a handoff probe head
@@ -276,7 +276,7 @@ index 348bbae..b8e3f88 100644
  // model/context data extraction
  //
 diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
-index c8ecb0a..208239a 100644
+index c8ecb0a..d237d9e 100644
 --- a/src/llama-graph.cpp
 +++ b/src/llama-graph.cpp
 @@ -1249,6 +1249,12 @@ void llm_graph_result::set_outputs(const llm_graph_params & params) {
@@ -284,7 +284,7 @@ index c8ecb0a..208239a 100644
          }
      }
 +    if (params.cparams.probe_layer_inp >= 0) {
-+        // the handoff probe (gemma4-hybrid) reads this tensor after each ubatch
++        // the handoff probe (gemma-4-e2b-it-hybrid) reads this tensor after each ubatch
 +        ggml_tensor * t = t_layer_inp[params.cparams.probe_layer_inp];
 +        GGML_ASSERT(t != nullptr && "probe layer input tensor is null");
 +        ggml_set_output(t);
@@ -293,7 +293,7 @@ index c8ecb0a..208239a 100644
          if (t != nullptr) {
              ggml_set_output(t);
 diff --git a/src/llama-model.cpp b/src/llama-model.cpp
-index 34bdc56..769916d 100644
+index b4691e9..dcb58cd 100644
 --- a/src/llama-model.cpp
 +++ b/src/llama-model.cpp
 @@ -2714,6 +2714,10 @@ bool llama_model_is_diffusion(const llama_model * model) {
@@ -301,7 +301,7 @@ index 34bdc56..769916d 100644
  }
  
 +bool llama_model_has_probe(const llama_model * model) {
-+    return model->arch == LLM_ARCH_GEMMA4_HYBRID;
++    return model->arch == LLM_ARCH_GEMMA_4_E2B_IT_HYBRID;
 +}
 +
  const std::vector<std::pair<std::string, ggml_tensor *>> & llama_internal_get_tensor_map(const llama_model * model) {
@@ -525,7 +525,7 @@ index 0000000..21f1170
 +}
 diff --git a/src/llama-probe.h b/src/llama-probe.h
 new file mode 100644
-index 0000000..eca93bf
+index 0000000..571616d
 --- /dev/null
 +++ b/src/llama-probe.h
 @@ -0,0 +1,84 @@
@@ -540,7 +540,7 @@ index 0000000..eca93bf
 +
 +struct llama_model;
 +
-+// CPU-side runtime for the gemma4-hybrid "handoff probe" head
++// CPU-side runtime for the gemma-4-e2b-it-hybrid "handoff probe" head
 +//
 +// The probe consumes float32 residual-stream rows (the output of decoder layer
 +// hparams.probe_layer) at the positions that predict each generated token:
@@ -585,7 +585,7 @@ index 0000000..eca93bf
 +
 +    llama_probe(weights w, uint32_t n_rows_max);
 +
-+    // read the probe tensors of a gemma4-hybrid model into host memory
++    // read the probe tensors of a gemma-4-e2b-it-hybrid model into host memory
 +    // returns nullptr if the model has no probe tensors
 +    static std::unique_ptr<llama_probe> init_from_model(const llama_model & model);
 +

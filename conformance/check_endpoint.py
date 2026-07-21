@@ -1,6 +1,6 @@
 """Live-endpoint conformance check.
 
-Run against any engine serving gemma-hybrid:
+Run against any engine serving gemma-4-e2b-it-hybrid:
 
     python conformance/check_endpoint.py http://localhost:8080/v1
 

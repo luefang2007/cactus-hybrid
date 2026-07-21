@@ -45,7 +45,7 @@ def run_chat(
 ) -> None:
     console = Console()
     model = local.discover_model()
-    console.print(f"[bold]gemma-hybrid demo[/] · {local.base_url} · {model}")
+    console.print(f"[bold]gemma-4-e2b-it-hybrid demo[/] · {local.base_url} · {model}")
     if cloud is None:
         console.print("[yellow]No cloud key configured — running local-only.[/]")
     history: list[Message] = []

@@ -1,4 +1,4 @@
-"""GemmaHybridForCausalLM: vLLM model wrapper for Cactus-Compute/gemma-4-e2b-it-hybrid.
+"""Gemma4E2BItHybridForCausalLM: vLLM model wrapper for Cactus-Compute/gemma-4-e2b-it-hybrid.
 
 Subclasses vLLM's in-tree ``Gemma4ForCausalLM`` and adds the handoff probe:
 
@@ -39,15 +39,15 @@ from .probe import HandoffProbe
 
 logger = init_logger(__name__)
 
-CONNECTOR_CLASS_NAME = "GemmaHybridConnector"
+CONNECTOR_CLASS_NAME = "Gemma4E2BItHybridConnector"
 
 # Initial probe-feature cache capacity (slots). 2**18 slots * 32 * fp32
 # = 32 MiB; the cache doubles on demand up to the KV-cache slot count.
 _INITIAL_CACHE_SLOTS = 1 << 18
 
 
-def _uses_gemma_hybrid_connector(kv_transfer_config: KVTransferConfig | None) -> bool:
-    """True iff the GemmaHybrid KV connector is configured (directly)."""
+def _uses_gemma_4_e2b_it_hybrid_connector(kv_transfer_config: KVTransferConfig | None) -> bool:
+    """True iff the Gemma4E2BItHybrid KV connector is configured (directly)."""
     if kv_transfer_config is None:
         return False
     if kv_transfer_config.kv_connector == CONNECTOR_CLASS_NAME:
@@ -60,10 +60,10 @@ def _uses_gemma_hybrid_connector(kv_transfer_config: KVTransferConfig | None) ->
     return False
 
 
-class GemmaHybridForCausalLM(Gemma4ForCausalLM):
+class Gemma4E2BItHybridForCausalLM(Gemma4ForCausalLM):
     """Gemma-4-E2B-it + handoff-probe head.
 
-    Without the GemmaHybrid KV connector configured, this behaves exactly
+    Without the Gemma4E2BItHybrid KV connector configured, this behaves exactly
     like ``Gemma4ForCausalLM`` (the probe weights are still loaded, but no
     aux hidden states are captured and no per-step work is added).
     """
@@ -82,7 +82,7 @@ class GemmaHybridForCausalLM(Gemma4ForCausalLM):
             getattr(text_config, "handoff_probe_layer_index", 28)
         )
 
-        self._probe_enabled = _uses_gemma_hybrid_connector(
+        self._probe_enabled = _uses_gemma_4_e2b_it_hybrid_connector(
             vllm_config.kv_transfer_config
         )
         self._probe_cache: torch.Tensor | None = None
@@ -90,7 +90,7 @@ class GemmaHybridForCausalLM(Gemma4ForCausalLM):
 
         if not self._probe_enabled:
             logger.info(
-                "gemma-hybrid: GemmaHybridConnector not configured; serving "
+                "gemma-4-e2b-it-hybrid: Gemma4E2BItHybridConnector not configured; serving "
                 "text-only (no confidence in responses)."
             )
             return
@@ -98,26 +98,26 @@ class GemmaHybridForCausalLM(Gemma4ForCausalLM):
         # --- Configurations the probe capture cannot survive: fail fast. ---
         if vllm_config.cache_config.kv_sharing_fast_prefill:
             raise ValueError(
-                "gemma-hybrid: --kv-sharing-fast-prefill bypasses aux hidden "
+                "gemma-4-e2b-it-hybrid: --kv-sharing-fast-prefill bypasses aux hidden "
                 "state capture (Gemma4Model.fast_prefill_forward); disable it "
-                "or remove the GemmaHybridConnector."
+                "or remove the Gemma4E2BItHybridConnector."
             )
         if vllm_config.speculative_config is not None:
             raise ValueError(
-                "gemma-hybrid: speculative decoding is not supported with the "
+                "gemma-4-e2b-it-hybrid: speculative decoding is not supported with the "
                 "handoff probe (both consume the aux-hidden-state channel); "
                 "disable speculative decoding or remove the "
-                "GemmaHybridConnector."
+                "Gemma4E2BItHybridConnector."
             )
         if vllm_config.parallel_config.pipeline_parallel_size > 1:
             raise ValueError(
-                "gemma-hybrid: pipeline parallelism is not supported with the "
+                "gemma-4-e2b-it-hybrid: pipeline parallelism is not supported with the "
                 "handoff probe (aux-hidden-state indices are rank-relative)."
             )
 
         if self.probe_layer_index >= len(self.model.layers):
             raise ValueError(
-                f"gemma-hybrid: probe layer index {self.probe_layer_index} out "
+                f"gemma-4-e2b-it-hybrid: probe layer index {self.probe_layer_index} out "
                 f"of range for {len(self.model.layers)} decoder layers."
             )
 
@@ -134,7 +134,7 @@ class GemmaHybridForCausalLM(Gemma4ForCausalLM):
 
         _state.publish_probe(self.handoff_probe, self._probe_slot_layer_name)
         logger.info(
-            "gemma-hybrid: handoff probe enabled (layer %d output, slot "
+            "gemma-4-e2b-it-hybrid: handoff probe enabled (layer %d output, slot "
             "layer %s).",
             self.probe_layer_index,
             self._probe_slot_layer_name,
@@ -149,7 +149,7 @@ class GemmaHybridForCausalLM(Gemma4ForCausalLM):
                 continue
             return self.model.layers[idx].self_attn.attn.layer_name
         raise ValueError(
-            "gemma-hybrid: no non-KV-shared full-attention layer found; "
+            "gemma-4-e2b-it-hybrid: no non-KV-shared full-attention layer found; "
             "cannot key the probe feature cache."
         )
 
@@ -232,7 +232,7 @@ class GemmaHybridForCausalLM(Gemma4ForCausalLM):
         self._probe_cache = new_cache
         _state.publish_cache(new_cache)
         logger.debug(
-            "gemma-hybrid: probe feature cache resized to %d slots (%.1f MiB).",
+            "gemma-4-e2b-it-hybrid: probe feature cache resized to %d slots (%.1f MiB).",
             new_size,
             new_cache.numel() * 4 / (1 << 20),
         )

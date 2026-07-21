@@ -1,11 +1,12 @@
 {
   "__doc__": "Template for the published config.json. build_repo.py merges the base model's (text) config into this file: every field of the base config is copied first, then the fields below override/extend it. Fields whose value is the string '<from base config>' are documentation-only placeholders and are always replaced by the base value.",
-  "architectures": ["GemmaHybridForCausalLM"],
-  "model_type": "gemma-hybrid",
+  "architectures": ["Gemma4E2BItHybridForCausalLM"],
+  "model_type": "gemma-4-e2b-it-hybrid",
   "auto_map": {
-    "AutoConfig": "configuration_gemma_hybrid.GemmaHybridConfig",
-    "AutoModelForCausalLM": "modeling_gemma_hybrid.GemmaHybridForCausalLM"
+    "AutoConfig": "configuration_gemma_4_e2b_it_hybrid.Gemma4E2BItHybridConfig",
+    "AutoModelForCausalLM": "modeling_gemma_4_e2b_it_hybrid.Gemma4E2BItHybridForCausalLM"
   },
+  "model_file": "gemma_4_e2b_it_hybrid.py",
   "probe_layer": 28,
   "probe_feature_size": 1536,
   "probe_max_tokens": 1024,

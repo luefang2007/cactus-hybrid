@@ -1,6 +1,6 @@
 # llama.cpp
 
-The `gemma-hybrid` architecture requires our patch series
+The `gemma-4-e2b-it-hybrid` architecture requires our patch series
 (`integrations/llama.cpp/`) until it lands upstream. The command is identical
 either way:
 

@@ -1,21 +1,21 @@
-# gemma-hybrid-vllm
+# gemma-4-e2b-it-hybrid-vllm
 
 vLLM plugin that serves **Cactus-Compute/gemma-4-e2b-it-hybrid** (google/gemma-4-E2B-it
 plus the Cactus *handoff probe* head) with a per-response **confidence**
 (`1 - p_wrong`) in the standard chat-completions JSON.
 
 ```bash
-pip install gemma-hybrid-vllm
+pip install gemma-4-e2b-it-hybrid-vllm
 
 # Text only (no confidence, zero overhead):
 vllm serve Cactus-Compute/gemma-4-e2b-it-hybrid
 
 # With confidence in every response:
 vllm serve Cactus-Compute/gemma-4-e2b-it-hybrid \
-  --kv-transfer-config '{"kv_connector": "GemmaHybridConnector", "kv_role": "kv_both", "kv_connector_module_path": "gemma_hybrid_vllm.connector"}'
+  --kv-transfer-config '{"kv_connector": "Gemma4E2BItHybridConnector", "kv_role": "kv_both", "kv_connector_module_path": "gemma_4_e2b_it_hybrid_vllm.connector"}'
 ```
 
-The package registers `GemmaHybridForCausalLM` through the
+The package registers `Gemma4E2BItHybridForCausalLM` through the
 `vllm.general_plugins` entry point, so stock `vllm serve` resolves the
 checkpoint's architecture with no extra flags. The `--kv-transfer-config`
 flag is **optional**: without it the model behaves exactly like vLLM's
@@ -49,7 +49,7 @@ relu, `[T,1536] -> [T,32]`, request-independent) and a **per-request
 finalization** (attention pool + MLP head), which maps onto vLLM V1's
 architecture as follows:
 
-* **`model.py` — `GemmaHybridForCausalLM(Gemma4ForCausalLM)`** (worker side)
+* **`model.py` — `Gemma4E2BItHybridForCausalLM(Gemma4ForCausalLM)`** (worker side)
   * Loads `handoff_probe.*` checkpoint weights automatically: the probe
     module attribute is named `handoff_probe` and its parameter names mirror
     the checkpoint keys, so Gemma4's `AutoWeightsLoader` picks them up.
@@ -62,7 +62,7 @@ architecture as follows:
     features into a paged, float32 **probe-feature cache indexed by the
     KV-cache `slot_mapping`** of the first non-KV-shared full-attention
     layer (read from the forward context's per-layer attention metadata).
-* **`connector.py` — `GemmaHybridConnector`** (scheduler side)
+* **`connector.py` — `Gemma4E2BItHybridConnector`** (scheduler side)
   * In `request_finished` / `request_finished_all_groups` (invoked once per
     finished request, *before* its KV blocks are freed), it converts the
     request's block ids for that same KV-cache group into slots for
@@ -124,7 +124,7 @@ Known risks (untested, documented rather than handled):
   (overwritten on the next accepted step); currently rejected at startup
   anyway (see above).
 * **MultiConnector nesting** is detected (the probe activates) but the
-  confidence path is only exercised with `GemmaHybridConnector` as the
+  confidence path is only exercised with `Gemma4E2BItHybridConnector` as the
   top-level connector.
 * Cache memory: `num_kv_slots * 32 * 4` bytes (128 B/slot), grown on
   demand starting at 32 MiB. Roughly 1–2 % of the KV cache itself.
@@ -163,7 +163,7 @@ pip install -e .
 
 # 1. Plugin + model resolution, no connector:
 vllm serve Cactus-Compute/gemma-4-e2b-it-hybrid --port 8000 &
-#    expect log: "gemma-hybrid: GemmaHybridConnector not configured; serving text-only"
+#    expect log: "gemma-4-e2b-it-hybrid: Gemma4E2BItHybridConnector not configured; serving text-only"
 curl -s localhost:8000/v1/chat/completions -H 'Content-Type: application/json' \
   -d '{"model":"Cactus-Compute/gemma-4-e2b-it-hybrid","messages":[{"role":"user","content":"hi"}]}' \
   | jq '.choices[0].message.content, .kv_transfer_params'   # text + null
@@ -171,8 +171,8 @@ kill %1
 
 # 2. With the connector:
 vllm serve Cactus-Compute/gemma-4-e2b-it-hybrid --port 8000 \
-  --kv-transfer-config '{"kv_connector": "GemmaHybridConnector", "kv_role": "kv_both", "kv_connector_module_path": "gemma_hybrid_vllm.connector"}' &
-#    expect log: "gemma-hybrid: handoff probe enabled (layer 28 output, slot layer model.layers.N.self_attn.attn)"
+  --kv-transfer-config '{"kv_connector": "Gemma4E2BItHybridConnector", "kv_role": "kv_both", "kv_connector_module_path": "gemma_4_e2b_it_hybrid_vllm.connector"}' &
+#    expect log: "gemma-4-e2b-it-hybrid: handoff probe enabled (layer 28 output, slot layer model.layers.N.self_attn.attn)"
 curl -s localhost:8000/v1/chat/completions -H 'Content-Type: application/json' \
   -d '{"model":"Cactus-Compute/gemma-4-e2b-it-hybrid","messages":[{"role":"user","content":"What is 2+2?"}]}' \
   | jq '.kv_transfer_params.confidence'                     # float in (0, 1)
@@ -190,11 +190,11 @@ curl -s localhost:8000/v1/chat/completions -H 'Content-Type: application/json' \
 ## Package layout
 
 ```
-gemma_hybrid_vllm/
+gemma_4_e2b_it_hybrid_vllm/
   __init__.py    # vllm.general_plugins entry point: register()
   probe.py       # pure-torch probe (no vllm dependency, unit-tested)
-  model.py       # GemmaHybridForCausalLM (Gemma4ForCausalLM subclass)
-  connector.py   # GemmaHybridConnector (KV connector, optional)
+  model.py       # Gemma4E2BItHybridForCausalLM (Gemma4ForCausalLM subclass)
+  connector.py   # Gemma4E2BItHybridConnector (KV connector, optional)
   _state.py      # in-process model <-> connector registry
 tests/
   test_probe.py  # CPU-only conformance tests vs NumPy reference

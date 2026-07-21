@@ -9,7 +9,7 @@ tags:
   - custom_generate
 ---
 
-# gemma-hybrid
+# gemma-4-e2b-it-hybrid
 
 `Cactus-Compute/gemma-4-e2b-it-hybrid` is **google/gemma-4-E2B-it plus a handoff probe**: a
 small head (weight prefix `handoff_probe.*`) that scores every generation with
@@ -107,14 +107,23 @@ sequences = model.generate(inputs, max_new_tokens=512, emit_trailer=False)
 - Capture uses a forward hook that keeps only one `[1, 1536]` row per decode
   step — full hidden-state stacks are never materialized.
 
+## MLX (Apple Silicon)
+
+The repo ships a single-file `mlx-lm` model (`gemma_4_e2b_it_hybrid.py`),
+referenced by `"model_file"` in `config.json` (mlx-lm >= 0.30.1). After
+generation, read `model.last_confidence` (or `model.confidence(num_tokens=N)`).
+An mlx-lm `Model` cannot inject tokens into the stream, so there is **no
+in-band trailer** on MLX today — confidence is Python-API only there.
+
 ## Repo contents
 
 | File | Purpose |
 |---|---|
-| `configuration_gemma_hybrid.py` | `GemmaHybridConfig` (stock Gemma-4 text config + probe hyperparams) |
-| `modeling_gemma_hybrid.py` | `GemmaHybridForCausalLM` (stock `Gemma4ForCausalLM` + `handoff_probe.*`) |
+| `configuration_gemma_4_e2b_it_hybrid.py` | `Gemma4E2BItHybridConfig` (stock Gemma-4 text config + probe hyperparams) |
+| `modeling_gemma_4_e2b_it_hybrid.py` | `Gemma4E2BItHybridForCausalLM` (stock `Gemma4ForCausalLM` + `handoff_probe.*`) |
 | `custom_generate/generate.py` | stock decode loop + confidence + in-band trailer |
 | `model*.safetensors` | base weights (identical keys) + `handoff_probe.*` tensors |
+| `gemma_4_e2b_it_hybrid.py` | single-file `mlx-lm` model, wired via config.json's `model_file` |
 
 Requires `transformers>=5,<6`. Gemma model use remains subject to the Gemma
 terms.
