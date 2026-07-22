@@ -16,7 +16,7 @@ Everything needed to publish and run `Cactus-Compute/gemma-4-e2b-it-hybrid`
 | `gemma-4-e2b-it-hybrid/custom_generate/requirements.txt` | `transformers>=5,<6` |
 | `gemma-4-e2b-it-hybrid/config.json.template` | auto_map (AutoConfig + AutoModelForCausalLM), `architectures ["Gemma4E2BItHybridForCausalLM"]`, model_type, probe params, `"model_file": "gemma_4_e2b_it_hybrid.py"` (mlx-lm wiring); remaining fields merged from the base config at build time |
 | `gemma-4-e2b-it-hybrid/README.md` | The HF model card (serve/chat usage, Python usage, trailer format, `--continuous-batching` limitation) |
-| `mlx/gemma_4_e2b_it_hybrid.py` | Single-file `mlx-lm` model (`model_file` mechanism, mlx-lm >= 0.30.1): `ModelArgs.from_dict` + `Model` wrapping `mlx_lm.models.gemma4_text`, per-step layer capture, `model.last_confidence`. No trailer — a Model cannot inject tokens, so server surfacing is Python-API only for MLX today. Copied into the built repo root and referenced by config.json's `model_file` |
+| `mlx/gemma_4_e2b_it_hybrid.py` | Single-file `mlx-lm` model (`model_file` mechanism, mlx-lm >= 0.30.1): `ModelArgs.from_dict` + `Model` wrapping `mlx_lm.models.gemma4_text`, per-step layer capture, `model.last_confidence`. No trailer — a Model cannot inject tokens; HTTP transport is `cactus-mlx-server` (`src/cactus_hybrid/mlx_server.py`). Copied into the built repo root and referenced by config.json's `model_file` |
 | `build_repo.py` | Assembles a local HF repo dir: merges the probe npz into safetensors as `handoff_probe.*`, writes `config.json` from template + base config, copies code/custom_generate/tokenizer/chat template and the mlx `model_file`; `--push <repo_id>` guarded behind `HF_TOKEN` |
 | `tests/test_local_repo.py` | End-to-end offline validation of the transformers repo (see below) |
 | `tests/test_mlx_model.py` | Validation of the mlx-lm single-file model (Apple Silicon only) |
@@ -77,9 +77,11 @@ The probe checkpoint is auto-detected from `src/cactus_hybrid/assets/` or
   search and assisted decoding fall back to stock behavior (confidence `None`,
   no trailer).
 - MLX: no in-band trailer (a `Model` cannot inject tokens); use
-  `model.last_confidence` / `model.confidence(num_tokens=N)`. Speculative
-  decoding is unsupported; prompts of exactly 2 tokens leave one extra leading
-  row in the capture buffer (see the file docstring).
+  `model.last_confidence` / `model.confidence(num_tokens=N)`, or serve over
+  HTTP with `cactus-mlx-server` (structured `confidence` field; see
+  `quickstarts/mlx.md`). Speculative decoding is unsupported; prompts of
+  exactly 2 tokens leave one extra leading row in the capture buffer (see the
+  file docstring).
 - `build_repo.py` handles both flat causal-LM checkpoints (validated in tests)
   and multimodal checkpoints with `text_config` (language tower remapped,
   vision/audio dropped — best effort, not exercised against the gated real

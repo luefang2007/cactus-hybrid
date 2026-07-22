@@ -26,9 +26,9 @@ Capture semantics (tuned to ``mlx_lm.generate_step``):
 
 Limitations:
 
-- Server-side surfacing is Python-API only for MLX today: an mlx-lm ``Model``
-  cannot inject tokens into the stream, so there is no in-band
-  ``[[hybrid:confidence=...]]`` trailer here (unlike the transformers repo).
+- Stock ``mlx_lm.server`` does not serialize model-specific metadata. The
+  companion ``cactus-mlx-server`` runner reads ``last_confidence`` and emits a
+  structured field; the model itself does not inject tokens into the stream.
 - Speculative decoding is not supported (draft verification feeds multiple
   tokens per forward, which resets the buffer).
 - Prompts of exactly 2 tokens leave one extra leading row in the buffer (the

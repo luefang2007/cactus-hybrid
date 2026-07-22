@@ -112,8 +112,10 @@ sequences = model.generate(inputs, max_new_tokens=512, emit_trailer=False)
 The repo ships a single-file `mlx-lm` model (`gemma_4_e2b_it_hybrid.py`),
 referenced by `"model_file"` in `config.json` (mlx-lm >= 0.30.1). After
 generation, read `model.last_confidence` (or `model.confidence(num_tokens=N)`).
-An mlx-lm `Model` cannot inject tokens into the stream, so there is **no
-in-band trailer** on MLX today — confidence is Python-API only there.
+There is **no in-band trailer** on MLX (a `Model` cannot inject tokens into
+the stream). For an OpenAI-compatible server that returns the score as a
+structured `confidence` field, use the single-file `cactus-mlx-server`
+wrapper from the demo repository.
 
 ## Repo contents
 

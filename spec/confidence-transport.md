@@ -19,9 +19,10 @@ streaming, on the **final SSE chunk**:
 }
 ```
 
-Used by: **Cactus** (native), **llama.cpp** (our patch series in
-`integrations/llama.cpp/`), **Ollama** (inherits the llama.cpp field through
-its API layers once support lands).
+Used by: **Cactus** (native), **MLX** (`cactus-mlx-server`), and **llama.cpp**
+(our patch series in `integrations/llama.cpp/`). Ollama needs explicit fields
+at its runner, internal response, and public API layers; a llama.cpp field is
+not automatically preserved by its typed response pipeline.
 
 vLLM variant: the score arrives inside the response's existing
 `kv_transfer_params` extension dict as `{"confidence": 0.7812}` (delivered by
@@ -29,9 +30,8 @@ the `gemma-4-e2b-it-hybrid-vllm` KV connector). Clients must accept both spellin
 
 ## 2. In-band trailer
 
-Engines whose servers cannot carry extra response fields (`transformers
-serve`, `mlx_lm.server`) append the score to the assistant content as the
-final line:
+Engines whose servers cannot carry extra response fields append the score to
+the assistant content as the final line:
 
 ```
 The clause creates unlimited liability...

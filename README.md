@@ -14,10 +14,10 @@ native command.
 |---|---|---|---|
 | **Cactus** | `cactus run Cactus-Compute/gemma-4-e2b-it-hybrid` | native field + built-in handoff | ✅ now |
 | **Transformers** | `transformers serve Cactus-Compute/gemma-4-e2b-it-hybrid --trust-remote-code` | in-band trailer | 🔧 Python API ✅; serve blocked on a small upstream fix |
-| **MLX** | `mlx_lm.server --model Cactus-Compute/gemma-4-e2b-it-hybrid-mlx --trust-remote-code` | Python API | ✅ with HF repo |
+| **MLX** | `pip install '.[mlx]'` → `cactus-mlx-server --model Cactus-Compute/gemma-4-e2b-it-hybrid-mlx --trust-remote-code` | `confidence` field | ✅ now — single-file server wrapper |
 | **vLLM** | `pip install gemma-hybrid-vllm` → `vllm serve Cactus-Compute/gemma-4-e2b-it-hybrid` | `kv_transfer_params.confidence` | 🧪 needs CUDA validation |
 | **llama.cpp** | `llama-server -hf Cactus-Compute/gemma-4-e2b-it-hybrid-GGUF` | `confidence` field | 🔧 patched build (upstreaming) |
-| **Ollama** | `ollama run cactus-compute/gemma-4-e2b-it-hybrid` | `confidence` field | ⏳ after llama.cpp merge |
+| **Ollama** | `ollama run cactus-compute/gemma-4-e2b-it-hybrid` | not yet transported | ⏳ needs runner + API plumbing |
 
 Details, flags, and caveats: one page per engine in [`quickstarts/`](quickstarts/).
 
@@ -66,7 +66,7 @@ disable).
 | [`quickstarts/`](quickstarts/) | one serve page per engine |
 | [`spec/`](spec/) | probe contract + confidence transports — integrate any runtime we don't ship |
 | [`conformance/`](conformance/) | pytest suite pinning probe math + wire formats; live-endpoint checker |
-| [`src/cactus_hybrid/`](src/cactus_hybrid/) | demo client, reference probe implementation |
+| [`src/cactus_hybrid/`](src/cactus_hybrid/) | demo client, reference probe implementation, single-file MLX server ([`mlx_server.py`](src/cactus_hybrid/mlx_server.py)) |
 | [`integrations/huggingface/`](integrations/huggingface/) | HF model repo source (Transformers remote code, MLX model_file, repo build script) |
 | [`integrations/vllm/`](integrations/vllm/) | `gemma-4-e2b-it-hybrid-vllm` plugin package |
 | [`integrations/llama.cpp/`](integrations/llama.cpp/) | patch series adding the `gemma-4-e2b-it-hybrid` arch + `confidence` field |

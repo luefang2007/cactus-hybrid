@@ -18,9 +18,11 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<10", "ruff>=0.9,<1"]
+mlx = ["mlx-lm>=0.31.3,<0.32"]
 
 [project.scripts]
 cactus-hybrid = "cactus_hybrid.cli:main"
+cactus-mlx-server = "cactus_hybrid.mlx_server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
