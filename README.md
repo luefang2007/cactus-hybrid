@@ -29,7 +29,7 @@ running the remnant itself.
 | MMAU | 30–35% | 35–40% | 50–55% |
 | MMLU-Pro | 45–55% | ~90% | n/a |
 
-- N/B: QUantisation quality is measured on [Cactus Quants](https://github.com/cactus-compute/cactus/blob/main/docs/cactus_quants.md) 
+- N/B: Quantisation quality is measured on [Cactus Quants](https://github.com/cactus-compute/cactus/blob/main/docs/cactus_quants.md) 
 which performs well at uniform quantization. 
 - Developers are encouraged to benchmark for Unsloth, GGUF, and MLX quantization independently. 
 
