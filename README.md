@@ -1,188 +1,87 @@
 # Cactus Hybrid Demo
 
-Cactus Hybrid combines on-device and cloud inference by training on-device models to know when to hand off to cloud.
-
-Our first release is a hybrid-native **Gemma 4 E2B** variant:
+A small, on-device model is fast and private — but sometimes wrong. The Cactus
+hybrid **Gemma 4 E2B** checkpoint is trained to *know when it's wrong*: alongside
+each answer it reports a **confidence** between 0 and 1. Answer on-device when
+confidence is high; hand the question off to a bigger cloud model when it's low.
 
 ```text
-You: Explain why this contract clause is risky.
-[local · 78.0%]: The clause…
-[cloud]: The clause…
+you › What is the capital of France?
+[on-device · 100%] The capital of France is Paris.
+
+you › Prove that the halting problem is undecidable.
+[on-device · 39%] Suppose a decider H exists…
+[cloud] To show the halting problem is undecidable, reduce from…
 ```
 
-The local answer streams when the runtime exposes generated-token activations during
-streaming. On handoff it is struck through and replaced by the streamed cloud answer.
-Cactus 2.0.1 scores the native probe before displaying its local answer, while the cloud
-replacement still streams.
+`hybrid.py` runs this on four engines — Cactus, Transformers, llama.cpp, and
+MLX — all reading the same confidence.
 
-## Runtimes
+## Setup
 
-| Runtime | Best for |
-|---|---|
-| **Cactus** | **ARM-based consumer devices, including Macs, iOS, Android, Raspberry Pi, and similar edge hardware.** |
-| MLX | Apple Silicon development and experiments with converted MLX weights. |
-| llama.cpp | Not supported yet; it needs a layer-28 activation-capture adapter before it can run this probe correctly. |
-| Transformers | CUDA systems, x86 machines, and a broadly compatible reference implementation. |
-
-## Quickstart
-
-### Automatic (recommended)
-
-With [uv](https://docs.astral.sh/uv/), setup and runtime selection are one command:
-
-```bash
-git clone https://github.com/cactus-compute/cactus-hybrid-demo
-cd cactus-hybrid-demo
-uv run cactus-hybrid
-```
-
-`cactus-hybrid` defaults to `--runtime auto`. Installation and runtime selection follow
-the current platform: Cactus on ARM devices, including Cactus/Metal on Apple Silicon;
-Transformers on x86 and other platforms.
-
-The portable Python/pip equivalent is:
+Create a virtual environment and install everything at once:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install .
-cactus-hybrid
+pip install -r requirements.txt
 ```
 
-Editable installation (`pip install -e .`) is reserved for contributors.
+To enable the cloud handoff, set an OpenRouter key (without one, the demo runs
+on-device only and still shows confidence):
+
+```bash
+export OPENROUTER_API_KEY=...
+```
+
+## Usage
+
+Ask anything through `hybrid.py`, choosing the engine with `--engine` (default
+`cactus`):
 
 ### Cactus
 
 ```bash
-uv run --extra cactus cactus-hybrid --runtime cactus
+python hybrid.py --engine cactus
 ```
 
-Cactus downloads the CQ4 Gemma bundle on first use. The demo ships the native probe and
-automatically adds it to older cached bundles. Apple Silicon uses `backend=metal`.
-
-### MLX
-
-```bash
-uv run --extra mlx cactus-hybrid \
-  --runtime mlx \
-  --mlx-model ./weights/gemma-4-e2b-it-mlx-4bit
-```
-
-MLX requires Gemma weights converted for MLX.
-
-### llama.cpp
-
-llama.cpp is not wired up yet. Supporting it requires exposing the exact generated-token
-residual state at layer 28; logits alone are insufficient for this probe.
+Integration: [`cactus_hybrid/cactus.py`](cactus_hybrid/cactus.py).
 
 ### Transformers
 
 ```bash
-uv run --extra transformers cactus-hybrid --runtime transformers
+python hybrid.py --engine transformers
 ```
 
-For CUDA INT4:
+Integration: [`cactus_hybrid/transformers.py`](cactus_hybrid/transformers.py).
+
+### llama.cpp
+
+llama.cpp is C++, so its probe is a patch you compile into the engine. Build the
+patched server once; after that `hybrid.py` starts it for you:
 
 ```bash
-uv run --extra transformers-int4 cactus-hybrid \
-  --runtime transformers \
-  --quantization int4
+./patches/llama.cpp/install.sh        # build the patched server (once)
+python hybrid.py --engine llama.cpp   # starts llama-server automatically
 ```
 
-`python -m cactus_hybrid_demo` is equivalent to `cactus-hybrid`.
+Integration: [`cactus_hybrid/llama.py`](cactus_hybrid/llama.py). The patch lives in
+[`patches/llama.cpp/`](patches/llama.cpp).
 
-## Runtime selection
-
-Plain `cactus-hybrid` is equivalent to `cactus-hybrid --runtime auto` and uses this
-waterfall:
-
-| Platform | Primary | Fallback |
-|---|---|---|
-| Apple Silicon | Cactus/Metal | MLX, then Transformers |
-| Other ARM | Cactus | Transformers |
-| x86/other | Transformers | — |
-
-MLX remains an explicit fallback unless `--mlx-model` is supplied.
-
-## Cloud providers
-
-OpenRouter is the default:
+### MLX
 
 ```bash
-export OPENROUTER_API_KEY=...
-cactus-hybrid --cloud-model moonshotai/kimi-k2.5
+python hybrid.py --engine mlx
 ```
 
-Any OpenAI-compatible endpoint uses the same adapter:
+Integration: [`cactus_hybrid/mlx.py`](cactus_hybrid/mlx.py).
 
-```bash
-export MY_PROVIDER_KEY=...
-cactus-hybrid \
-  --provider openai-compatible \
-  --cloud-base-url https://provider.example/v1 \
-  --cloud-key-env MY_PROVIDER_KEY \
-  --cloud-model provider/model
-```
+## How it works
 
-If no key is set, the demo asks once on the first handoff. An empty key keeps the local
-answer. Use `--provider none` or `--no-key-prompt` for fully local/unattended runs.
+A small **probe** rides inside the checkpoint: it reads one of the model's
+intermediate layers and predicts how likely the answer is to be wrong, which the
+demo reports as `confidence`. Below `0.85` (the default threshold), `hybrid.py`
+hands off. The number is read straight from the result — never parsed out of the
+answer text.
 
-## Controls
-
-```text
-/thinking          show the previous turn's full reasoning
-/history [on|off]  toggle conversation history
-/clear             clear conversation history
-/quit              exit
-```
-
-Useful flags:
-
-```text
---threshold 0.85   hand off below 85% local correctness confidence
---max-tokens 4096
---single-turn
---no-reasoning
-```
-
-Reasoning and history are on by default. Cloud handoff receives the original prompt and
-resolved conversation history—not the discarded local draft or private reasoning.
-
-## What is shared—and what is not
-
-Shared code owns messages, reasoning display, probe math, confidence routing, providers,
-and the terminal UX. Runtime adapters own tokenization, quantization, activation capture,
-KV caches, device selection, sampling, and cancellation.
-
-| Runtime | Probe path | Local stream before score | Quantization |
-|---|---|---:|---|
-| Cactus | native `handoff_probe.bin` | No; buffered until the probe is scored | CQ1–CQ4 |
-| Transformers | layer-28 hidden states + NumPy probe | Yes | native dtype; INT4 on CUDA |
-| MLX | layer-28 wrapper + NumPy probe | Yes | determined by converted MLX weights |
-
-Cactus 2.0.1 returns the local draft and native probe score together. The demo then owns
-the user-facing threshold, provider routing, and strikethrough/cloud transition.
-
-## Probe contract
-
-- Model: `google/gemma-4-E2B-it`
-- Layer: 28, zero-indexed
-- Input: generated-token residual states shaped `[tokens, 1536]`
-- Window: first 1,024 generated tokens
-- Output: `p_wrong`; displayed confidence is `1 - p_wrong`
-- Decision: hand off when `confidence < threshold`
-
-The included `.npz` is a runtime-neutral export of the released probe. Cactus uses the
-equivalent probe packaged in its converted bundle. Do not assume that the same layer number
-in another engine is the same tensor: parity must cover tokenization, activation location,
-layout, and score.
-
-## Development
-
-```bash
-pip install -e '.[dev]'
-pytest
-ruff check .
-```
-
-The code is MIT-licensed. Gemma model use remains subject to the Gemma terms.
+MIT-licensed. Gemma model use is subject to the Gemma terms.

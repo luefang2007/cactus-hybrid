@@ -8,3 +8,8 @@ __pycache__/
 build/
 dist/
 weights/
+
+# llama.cpp working clone (patches in patches/llama.cpp/patches are the tracked artifact)
+patches/llama.cpp/upstream/
+patches/llama.cpp/upstream-from-patches/
+patches/llama.cpp/*.gguf

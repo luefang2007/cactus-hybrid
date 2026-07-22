@@ -1,0 +1,618 @@
+From 03611a9801ba9b83d6835b13e2bb81c92ad65d4b Mon Sep 17 00:00:00 2001
+From: jakmro <kubamroz124@gmail.com>
+Date: Tue, 21 Jul 2026 19:57:50 +0200
+Subject: [PATCH 4/6] llama : add handoff probe runtime and staging API
+
+New llama_probe (src/llama-probe.{h,cpp}): CPU float32 implementation of
+the gemma-4-e2b-it-hybrid handoff probe. Per output row it applies
+LayerNorm + projection + relu and an attention score; per sequence it
+accumulates the projected rows and raw scores (capped at
+probe_tokens_max) and finalizes with softmax pooling + a small MLP head
+into p_wrong. Reductions use double accumulators, every intermediate is
+rounded to float32.
+
+llama_context owns one llama_probe for gemma-4-e2b-it-hybrid models. After each
+ubatch it feeds the output-flagged rows of the probe layer input
+(llm_graph_result::t_layer_inp[probe_layer + 1], kept readable via
+ggml_set_output through the new cparams.probe_layer_inp) to the probe,
+keyed by seq_id. Decoding a token at pos 0 resets that sequence's state.
+
+Staging API (llama-ext.h):
+  llama_model_has_probe(model)
+  llama_probe_confidence(ctx, seq_id)  ->  1 - p_wrong, or -1.0 if unavailable
+  llama_probe_reset(ctx, seq_id)
+---
+ src/CMakeLists.txt    |   1 +
+ src/llama-context.cpp |  93 +++++++++++++++++++
+ src/llama-context.h   |  11 +++
+ src/llama-cparams.h   |   2 +
+ src/llama-ext.h       |  15 +++
+ src/llama-graph.cpp   |   6 ++
+ src/llama-model.cpp   |   4 +
+ src/llama-probe.cpp   | 210 ++++++++++++++++++++++++++++++++++++++++++
+ src/llama-probe.h     |  84 +++++++++++++++++
+ 9 files changed, 426 insertions(+)
+ create mode 100644 src/llama-probe.cpp
+ create mode 100644 src/llama-probe.h
+
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 320784c..c42b6f7 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -34,6 +34,7 @@ add_library(llama
+             llama-model-loader.cpp
+             llama-model-saver.cpp
+             llama-model.cpp
++            llama-probe.cpp
+             llama-quant.cpp
+             llama-sampler.cpp
+             llama-vocab.cpp
+diff --git a/src/llama-context.cpp b/src/llama-context.cpp
+index eed041e..69c755a 100644
+--- a/src/llama-context.cpp
++++ b/src/llama-context.cpp
+@@ -9,6 +9,7 @@
+ #include "llama-memory.h"
+ #include "llama-mmap.h"
+ #include "llama-model.h"
++#include "llama-probe.h"
+ #include "llama-ext.h"
+ #include "llama.h"
+ 
+@@ -123,6 +124,8 @@ llama_context::llama_context(
+     cparams.embeddings_layer_inp.resize(hparams.n_layer(), false);
+     embd_layer_inp.resize(hparams.n_layer());
+ 
++    cparams.probe_layer_inp = -1;
++
+     cparams.ctx_type     = params.ctx_type;
+     cparams.pooling_type = params.pooling_type;
+ 
+@@ -139,6 +142,20 @@ llama_context::llama_context(
+ 
+     cparams.ctx_other = nullptr;
+ 
++    if (model.arch == LLM_ARCH_GEMMA_4_E2B_IT_HYBRID) {
++        // keep the graph output marking independent of whether the weights are
++        // readable so that memory estimation matches the real context
++        cparams.probe_layer_inp = (int32_t) hparams.probe_layer + 1;
++
++        probe = llama_probe::init_from_model(model);
++        if (probe) {
++            LLAMA_LOG_INFO("%s: handoff probe enabled (layer %u, max %u rows per seq)\n",
++                    __func__, hparams.probe_layer, probe->n_rows_max);
++        } else {
++            LLAMA_LOG_WARN("%s: handoff probe tensors not available (this is normal during memory fitting)\n", __func__);
++        }
++    }
++
+     // TODO: more generic
+     if (model.arch == LLM_ARCH_GEMMA4_ASSISTANT) {
+         if (params.ctx_other == nullptr) {
+@@ -971,6 +988,20 @@ float * llama_context::get_embeddings_layer_inp(uint32_t lid) {
+     return embd_layer_inp[lid].data;
+ }
+ 
++float llama_context::probe_confidence(llama_seq_id seq_id) const {
++    if (!probe) {
++        return -1.0f;
++    }
++
++    return probe->confidence(seq_id);
++}
++
++void llama_context::probe_reset(llama_seq_id seq_id) {
++    if (probe) {
++        probe->reset(seq_id);
++    }
++}
++
+ llama_token llama_context::get_sampled_token_ith(int32_t idx) {
+     output_reorder();
+ 
+@@ -1976,6 +2007,11 @@ int llama_context::decode(const llama_batch & batch_inp) {
+ 
+         extract_layer_inputs(res, n_tokens_prev, ubatch.n_tokens);
+ 
++        // feed the handoff probe (gemma-4-e2b-it-hybrid)
++        if (probe) {
++            probe_accept(res, ubatch);
++        }
++
+         // extract nextn embeddings before
+         // only meaningful in LLAMA_POOLING_TYPE_NONE (per-token); other pooling modes are ignored.
+         {
+@@ -2262,6 +2298,53 @@ void llama_context::extract_layer_inputs(const llm_graph_result * res, size_t to
+     }
+ }
+ 
++void llama_context::probe_accept(const llm_graph_result * res, const llama_ubatch & ubatch) {
++    GGML_ASSERT(probe);
++    GGML_ASSERT(cparams.probe_layer_inp >= 0);
++
++    // a token at pos 0 starts a new conversation - drop any accumulated state
++    for (uint32_t i = 0; i < ubatch.n_tokens; ++i) {
++        if (ubatch.pos[i] == 0) {
++            for (int32_t s = 0; s < ubatch.n_seq_id[i]; ++s) {
++                probe->reset(ubatch.seq_id[i][s]);
++            }
++        }
++    }
++
++    bool any_output = false;
++    for (uint32_t i = 0; i < ubatch.n_tokens; ++i) {
++        any_output |= ubatch.output[i] != 0;
++    }
++    if (!any_output) {
++        return;
++    }
++
++    ggml_tensor * t = res->get_layer_inp(cparams.probe_layer_inp);
++    GGML_ASSERT(t != nullptr && "probe layer input tensor not found");
++    GGML_ASSERT(t->type == GGML_TYPE_F32);
++    GGML_ASSERT(ggml_is_contiguous(t));
++    GGML_ASSERT(t->ne[0] == probe->w.n_embd);
++    GGML_ASSERT(t->ne[1] == (int64_t) ubatch.n_tokens);
++
++    // make sure the graph compute finished before reading the rows
++    ggml_backend_sched_synchronize(sched.get());
++
++    const size_t row_bytes = t->ne[0]*sizeof(float);
++
++    std::vector<float> row(t->ne[0]);
++    for (uint32_t i = 0; i < ubatch.n_tokens; ++i) {
++        if (!ubatch.output[i]) {
++            continue;
++        }
++
++        ggml_backend_tensor_get(t, row.data(), i*row_bytes, row_bytes);
++
++        for (int32_t s = 0; s < ubatch.n_seq_id[i]; ++s) {
++            probe->accept(ubatch.seq_id[i][s], row.data());
++        }
++    }
++}
++
+ void llama_context::output_reorder() {
+     const uint64_t n_vocab = model.vocab.n_tokens();
+     const uint64_t n_embd  = model.hparams.n_embd;
+@@ -3750,6 +3833,16 @@ float * llama_get_embeddings_layer_inp(llama_context * ctx, uint32_t lid) {
+     return ctx->get_embeddings_layer_inp(lid);
+ }
+ 
++float llama_probe_confidence(llama_context * ctx, llama_seq_id seq_id) {
++    ctx->synchronize();
++
++    return ctx->probe_confidence(seq_id);
++}
++
++void llama_probe_reset(llama_context * ctx, llama_seq_id seq_id) {
++    ctx->probe_reset(seq_id);
++}
++
+ bool llama_set_sampler(llama_context * ctx, llama_seq_id seq_id, llama_sampler * smpl) {
+     return ctx->set_sampler(seq_id, smpl);
+ }
+diff --git a/src/llama-context.h b/src/llama-context.h
+index bf91daa..3b150fa 100644
+--- a/src/llama-context.h
++++ b/src/llama-context.h
+@@ -15,6 +15,7 @@
+ #include <vector>
+ 
+ struct llama_model;
++struct llama_probe;
+ class llama_batch_allocr;
+ 
+ class llama_io_read_i;
+@@ -90,6 +91,10 @@ struct llama_context {
+ 
+     float * get_embeddings_layer_inp(uint32_t lid);
+ 
++    // handoff probe (gemma-4-e2b-it-hybrid)
++    float probe_confidence(llama_seq_id seq_id) const;
++    void  probe_reset(llama_seq_id seq_id);
++
+     llama_token * get_sampled_tokens() const;
+     llama_token   get_sampled_token_ith(int32_t idx);
+ 
+@@ -234,6 +239,9 @@ private:
+     // from backend into host-side embd_layer_inp buffers
+     void extract_layer_inputs(const llm_graph_result * res, size_t token_offset, size_t n_tokens);
+ 
++    // feed the output-flagged rows of the probe layer input to the handoff probe (gemma-4-e2b-it-hybrid)
++    void probe_accept(const llm_graph_result * res, const llama_ubatch & ubatch);
++
+     //
+     // graph
+     //
+@@ -327,6 +335,9 @@ private:
+     // populated only when pooling_type != LLAMA_POOLING_TYPE_NONE
+     std::map<llama_seq_id, std::vector<float>> embd_seq;
+ 
++    // handoff probe runtime, set only for gemma-4-e2b-it-hybrid models
++    std::unique_ptr<llama_probe> probe;
++
+     // reuse the batch_allocr to avoid unnecessary memory allocations
+     std::unique_ptr<llama_batch_allocr> balloc;
+ 
+diff --git a/src/llama-cparams.h b/src/llama-cparams.h
+index 5018170..8556bbb 100644
+--- a/src/llama-cparams.h
++++ b/src/llama-cparams.h
+@@ -55,6 +55,8 @@ struct llama_cparams {
+ 
+     std::vector<bool> embeddings_layer_inp; // [n_layer()] extract input embeddings for layer
+ 
++    int32_t probe_layer_inp; // >= 0: layer whose input feeds the handoff probe (gemma-4-e2b-it-hybrid)
++
+     enum llama_context_type ctx_type;
+     enum llama_pooling_type pooling_type;
+ 
+diff --git a/src/llama-ext.h b/src/llama-ext.h
+index 348bbae..902c466 100644
+--- a/src/llama-ext.h
++++ b/src/llama-ext.h
+@@ -116,6 +116,21 @@ LLAMA_API float * llama_get_embeddings_layer_inp(struct llama_context * ctx, uin
+ 
+ LLAMA_API llama_context * llama_get_ctx_other(struct llama_context * ctx);
+ 
++//
++// handoff probe (gemma-4-e2b-it-hybrid)
++//
++
++// returns true if the model has a handoff probe head
++LLAMA_API bool llama_model_has_probe(const struct llama_model * model);
++
++// confidence that the answer generated for seq_id is correct (1 - p_wrong), in [0, 1]
++// returns -1.0 if the model has no probe or no rows were accumulated for seq_id
++LLAMA_API float llama_probe_confidence(struct llama_context * ctx, llama_seq_id seq_id);
++
++// reset the accumulated probe state of seq_id (call before starting a new request)
++// note: the state is also reset automatically when seq_id decodes a token at pos 0
++LLAMA_API void llama_probe_reset(struct llama_context * ctx, llama_seq_id seq_id);
++
+ //
+ // model/context data extraction
+ //
+diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
+index c8ecb0a..d237d9e 100644
+--- a/src/llama-graph.cpp
++++ b/src/llama-graph.cpp
+@@ -1249,6 +1249,12 @@ void llm_graph_result::set_outputs(const llm_graph_params & params) {
+             }
+         }
+     }
++    if (params.cparams.probe_layer_inp >= 0) {
++        // the handoff probe (gemma-4-e2b-it-hybrid) reads this tensor after each ubatch
++        ggml_tensor * t = t_layer_inp[params.cparams.probe_layer_inp];
++        GGML_ASSERT(t != nullptr && "probe layer input tensor is null");
++        ggml_set_output(t);
++    }
+     for (auto & [seq_id, t] : t_sampled) {
+         if (t != nullptr) {
+             ggml_set_output(t);
+diff --git a/src/llama-model.cpp b/src/llama-model.cpp
+index b4691e9..dcb58cd 100644
+--- a/src/llama-model.cpp
++++ b/src/llama-model.cpp
+@@ -2714,6 +2714,10 @@ bool llama_model_is_diffusion(const llama_model * model) {
+     return llm_arch_is_diffusion(model->arch);
+ }
+ 
++bool llama_model_has_probe(const llama_model * model) {
++    return model->arch == LLM_ARCH_GEMMA_4_E2B_IT_HYBRID;
++}
++
+ const std::vector<std::pair<std::string, ggml_tensor *>> & llama_internal_get_tensor_map(const llama_model * model) {
+     return model->tensors_by_name;
+ }
+diff --git a/src/llama-probe.cpp b/src/llama-probe.cpp
+new file mode 100644
+index 0000000..21f1170
+--- /dev/null
++++ b/src/llama-probe.cpp
+@@ -0,0 +1,210 @@
++#include "llama-probe.h"
++
++#include "llama-impl.h"
++#include "llama-model.h"
++
++#include "ggml.h"
++#include "ggml-backend.h"
++
++#include <cmath>
++
++static std::vector<float> llama_probe_read_tensor(const ggml_tensor * t) {
++    const int64_t n = ggml_nelements(t);
++
++    std::vector<float> out(n);
++
++    if (t->type == GGML_TYPE_F32) {
++        ggml_backend_tensor_get(t, out.data(), 0, n*sizeof(float));
++    } else {
++        const auto * traits = ggml_get_type_traits(t->type);
++        GGML_ASSERT(traits->to_float != nullptr && "unsupported probe tensor type");
++
++        std::vector<uint8_t> raw(ggml_nbytes(t));
++        ggml_backend_tensor_get(t, raw.data(), 0, raw.size());
++
++        traits->to_float(raw.data(), out.data(), n);
++    }
++
++    return out;
++}
++
++llama_probe::llama_probe(weights w, uint32_t n_rows_max) : w(std::move(w)), n_rows_max(n_rows_max) {
++    GGML_ASSERT(this->w.n_embd > 0);
++    GGML_ASSERT((int64_t) this->w.norm_w.size()  == this->w.n_embd);
++    GGML_ASSERT((int64_t) this->w.norm_b.size()  == this->w.n_embd);
++    GGML_ASSERT((int64_t) this->w.proj_w.size()  == n_proj*this->w.n_embd);
++    GGML_ASSERT((int64_t) this->w.proj_b.size()  == n_proj);
++    GGML_ASSERT((int64_t) this->w.attn_q.size()  == n_proj);
++    GGML_ASSERT((int64_t) this->w.head0_w.size() == n_h0*n_proj);
++    GGML_ASSERT((int64_t) this->w.head0_b.size() == n_h0);
++    GGML_ASSERT((int64_t) this->w.head1_w.size() == n_h1*n_h0);
++    GGML_ASSERT((int64_t) this->w.head1_b.size() == n_h1);
++    GGML_ASSERT((int64_t) this->w.head2_w.size() == n_h1);
++    GGML_ASSERT(n_rows_max > 0);
++}
++
++std::unique_ptr<llama_probe> llama_probe::init_from_model(const llama_model & model) {
++    if (!model.probe_norm    || !model.probe_norm_b  ||
++        !model.probe_proj    || !model.probe_proj_b  ||
++        !model.probe_attn_q  ||
++        !model.probe_head0   || !model.probe_head0_b ||
++        !model.probe_head1   || !model.probe_head1_b ||
++        !model.probe_head2   || !model.probe_head2_b) {
++        return nullptr;
++    }
++
++    // the tensor data is not allocated during memory fitting
++    if (model.probe_norm->data == nullptr) {
++        return nullptr;
++    }
++
++    weights w;
++
++    w.n_embd  = model.probe_norm->ne[0];
++
++    w.norm_w  = llama_probe_read_tensor(model.probe_norm);
++    w.norm_b  = llama_probe_read_tensor(model.probe_norm_b);
++    w.proj_w  = llama_probe_read_tensor(model.probe_proj);
++    w.proj_b  = llama_probe_read_tensor(model.probe_proj_b);
++    w.attn_q  = llama_probe_read_tensor(model.probe_attn_q);
++    w.head0_w = llama_probe_read_tensor(model.probe_head0);
++    w.head0_b = llama_probe_read_tensor(model.probe_head0_b);
++    w.head1_w = llama_probe_read_tensor(model.probe_head1);
++    w.head1_b = llama_probe_read_tensor(model.probe_head1_b);
++    w.head2_w = llama_probe_read_tensor(model.probe_head2);
++    w.head2_b = llama_probe_read_tensor(model.probe_head2_b)[0];
++
++    const uint32_t n_rows_max = model.hparams.probe_tokens_max > 0 ? model.hparams.probe_tokens_max : 1024;
++
++    return std::make_unique<llama_probe>(std::move(w), n_rows_max);
++}
++
++void llama_probe::accept(llama_seq_id seq_id, const float * x) {
++    auto & st = states[seq_id];
++
++    if (st.scores.size() >= n_rows_max) {
++        return;
++    }
++
++    const int64_t n_embd = w.n_embd;
++
++    // LayerNorm(x, eps) * norm_w + norm_b
++    double sum = 0.0;
++    for (int64_t i = 0; i < n_embd; ++i) {
++        sum += x[i];
++    }
++    const double mean = sum/n_embd;
++
++    double sum2 = 0.0;
++    for (int64_t i = 0; i < n_embd; ++i) {
++        const double d = x[i] - mean;
++        sum2 += d*d;
++    }
++    const double var     = sum2/n_embd;
++    const double inv_std = 1.0/sqrt(var + eps);
++
++    std::vector<float> xn(n_embd);
++    for (int64_t i = 0; i < n_embd; ++i) {
++        const float norm = (float) ((x[i] - mean)*inv_std);
++        xn[i] = norm*w.norm_w[i] + w.norm_b[i];
++    }
++
++    // p = relu(proj_w @ xn + proj_b)
++    float p[n_proj];
++    for (int64_t j = 0; j < n_proj; ++j) {
++        double acc = w.proj_b[j];
++        const float * row = w.proj_w.data() + j*n_embd;
++        for (int64_t i = 0; i < n_embd; ++i) {
++            acc += (double) row[i]*xn[i];
++        }
++        p[j] = acc > 0.0 ? (float) acc : 0.0f;
++    }
++
++    // s = dot(p, attn_q) / sqrt(n_proj)
++    double acc = 0.0;
++    for (int64_t j = 0; j < n_proj; ++j) {
++        acc += (double) p[j]*w.attn_q[j];
++    }
++    const float score = (float) (acc/sqrt((double) n_proj));
++
++    st.rows.insert(st.rows.end(), p, p + n_proj);
++    st.scores.push_back(score);
++}
++
++float llama_probe::p_wrong(llama_seq_id seq_id) const {
++    const auto it = states.find(seq_id);
++    if (it == states.end() || it->second.scores.empty()) {
++        return -1.0f;
++    }
++
++    const auto & st = it->second;
++
++    const int64_t n_rows = st.scores.size();
++
++    // softmax over the raw scores (subtract max)
++    double s_max = st.scores[0];
++    for (int64_t i = 1; i < n_rows; ++i) {
++        s_max = std::max<double>(s_max, st.scores[i]);
++    }
++
++    std::vector<double> sw(n_rows);
++    double sw_sum = 0.0;
++    for (int64_t i = 0; i < n_rows; ++i) {
++        sw[i] = exp((double) st.scores[i] - s_max);
++        sw_sum += sw[i];
++    }
++
++    // pooled = sum_i w_i * p_i
++    float pooled[n_proj];
++    for (int64_t j = 0; j < n_proj; ++j) {
++        double acc = 0.0;
++        for (int64_t i = 0; i < n_rows; ++i) {
++            acc += sw[i]/sw_sum*st.rows[i*n_proj + j];
++        }
++        pooled[j] = (float) acc;
++    }
++
++    // h0 = relu(head0_w @ pooled + head0_b)
++    float h0[n_h0];
++    for (int64_t j = 0; j < n_h0; ++j) {
++        double acc = w.head0_b[j];
++        const float * row = w.head0_w.data() + j*n_proj;
++        for (int64_t i = 0; i < n_proj; ++i) {
++            acc += (double) row[i]*pooled[i];
++        }
++        h0[j] = acc > 0.0 ? (float) acc : 0.0f;
++    }
++
++    // h1 = relu(head1_w @ h0 + head1_b)
++    float h1[n_h1];
++    for (int64_t j = 0; j < n_h1; ++j) {
++        double acc = w.head1_b[j];
++        const float * row = w.head1_w.data() + j*n_h0;
++        for (int64_t i = 0; i < n_h0; ++i) {
++            acc += (double) row[i]*h0[i];
++        }
++        h1[j] = acc > 0.0 ? (float) acc : 0.0f;
++    }
++
++    // logit = head2_w @ h1 + head2_b
++    double logit = w.head2_b;
++    for (int64_t i = 0; i < n_h1; ++i) {
++        logit += (double) w.head2_w[i]*h1[i];
++    }
++
++    return (float) (1.0/(1.0 + exp(-logit)));
++}
++
++float llama_probe::confidence(llama_seq_id seq_id) const {
++    const float p = p_wrong(seq_id);
++
++    return p < 0.0f ? -1.0f : 1.0f - p;
++}
++
++void llama_probe::reset(llama_seq_id seq_id) {
++    states.erase(seq_id);
++}
++
++void llama_probe::reset_all() {
++    states.clear();
++}
+diff --git a/src/llama-probe.h b/src/llama-probe.h
+new file mode 100644
+index 0000000..571616d
+--- /dev/null
++++ b/src/llama-probe.h
+@@ -0,0 +1,84 @@
++#pragma once
++
++#include "llama.h"
++
++#include <cstdint>
++#include <map>
++#include <memory>
++#include <vector>
++
++struct llama_model;
++
++// CPU-side runtime for the gemma-4-e2b-it-hybrid "handoff probe" head
++//
++// The probe consumes float32 residual-stream rows (the output of decoder layer
++// hparams.probe_layer) at the positions that predict each generated token:
++//   row 0 = last prompt position from prefill, row t = generated token t
++// Only the first n_rows_max rows per sequence are used.
++//
++// Per row:
++//   x = LayerNorm(x, eps = 1e-5) * norm.weight + norm.bias
++//   p = relu(x @ proj.weight^T + proj.bias)                   -- [n_proj]
++//   s = dot(p, attn_q) / sqrt(n_proj)                         -- raw score
++// Finalize (per sequence):
++//   w = softmax over the accumulated scores
++//   pooled = sum_i w_i * p_i
++//   h = relu(head0 @ pooled + b0); h = relu(head1 @ h + b1)
++//   logit  = head2 @ h + b2
++//   p_wrong = sigmoid(logit), confidence = 1 - p_wrong
++//
++// Reductions use double accumulators; every intermediate is rounded to float32.
++struct llama_probe {
++    // probe head dims, fixed by the trained probe
++    static constexpr int64_t n_proj = 32;
++    static constexpr int64_t n_h0   = 128;
++    static constexpr int64_t n_h1   = 64;
++
++    static constexpr double eps = 1e-5;
++
++    struct weights {
++        int64_t n_embd = 0;
++
++        std::vector<float> norm_w;  // [n_embd]
++        std::vector<float> norm_b;  // [n_embd]
++        std::vector<float> proj_w;  // [n_proj, n_embd] row-major
++        std::vector<float> proj_b;  // [n_proj]
++        std::vector<float> attn_q;  // [n_proj]
++        std::vector<float> head0_w; // [n_h0, n_proj] row-major
++        std::vector<float> head0_b; // [n_h0]
++        std::vector<float> head1_w; // [n_h1, n_h0] row-major
++        std::vector<float> head1_b; // [n_h1]
++        std::vector<float> head2_w; // [n_h1]
++        float              head2_b = 0.0f;
++    };
++
++    llama_probe(weights w, uint32_t n_rows_max);
++
++    // read the probe tensors of a gemma-4-e2b-it-hybrid model into host memory
++    // returns nullptr if the model has no probe tensors
++    static std::unique_ptr<llama_probe> init_from_model(const llama_model & model);
++
++    // project + score the residual row x[n_embd] and append it to seq_id's state
++    // rows past n_rows_max are ignored
++    void accept(llama_seq_id seq_id, const float * x);
++
++    // probability that the generated answer is wrong, or -1.0f if no rows were accumulated
++    float p_wrong(llama_seq_id seq_id) const;
++
++    // confidence = 1 - p_wrong, or -1.0f if unavailable
++    float confidence(llama_seq_id seq_id) const;
++
++    void reset(llama_seq_id seq_id);
++    void reset_all();
++
++    const weights  w;
++    const uint32_t n_rows_max;
++
++private:
++    struct seq_state {
++        std::vector<float> rows;   // [n_rows * n_proj] projected rows
++        std::vector<float> scores; // [n_rows] raw attention scores
++    };
++
++    std::map<llama_seq_id, seq_state> states;
++};
+-- 
+2.50.1 (Apple Git-155)
+

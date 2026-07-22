@@ -1,0 +1,176 @@
+From e2046a1eccb260e9ddbd049f9326b9a1fbd83d07 Mon Sep 17 00:00:00 2001
+From: jakmro <kubamroz124@gmail.com>
+Date: Tue, 21 Jul 2026 19:45:58 +0200
+Subject: [PATCH 1/6] gguf-py : add gemma-4-e2b-it-hybrid arch with handoff
+ probe tensors
+
+Add MODEL_ARCH.GEMMA4_HYBRID ("gemma-4-e2b-it-hybrid"): same tensor set as
+gemma4 plus the handoff-probe head tensors (probe.norm, probe.proj,
+probe.attn_q, probe.head0/1/2) and two KV keys:
+
+  {arch}.probe_layer      - decoder layer whose residual output feeds the probe
+  {arch}.probe_tokens_max - max token rows accumulated per sequence
+
+HF-side tensor names use the handoff_probe.* prefix (nn.Sequential head
+indices 0/2/4 map to probe.head0/1/2).
+---
+ gguf-py/gguf/constants.py      | 58 ++++++++++++++++++++++++++++++++++
+ gguf-py/gguf/gguf_writer.py    |  6 ++++
+ gguf-py/gguf/tensor_mapping.py | 20 ++++++++++++
+ 3 files changed, 84 insertions(+)
+
+diff --git a/gguf-py/gguf/constants.py b/gguf-py/gguf/constants.py
+index 63ac2ed..63c2fc1 100644
+--- a/gguf-py/gguf/constants.py
++++ b/gguf-py/gguf/constants.py
+@@ -127,6 +127,8 @@ class Keys:
+         MOE_EVERY_N_LAYERS                = "{arch}.moe_every_n_layers"
+         MOE_LATENT_SIZE                   = "{arch}.moe_latent_size"
+         NEXTN_PREDICT_LAYERS              = "{arch}.nextn_predict_layers"
++        PROBE_LAYER                       = "{arch}.probe_layer"
++        PROBE_TOKENS_MAX                  = "{arch}.probe_tokens_max"
+         NUM_DEEPSTACK_LAYERS              = "{arch}.n_deepstack_layers"
+         DEEPSTACK_MAPPING                 = "{arch}.deepstack_mapping"
+         POOLING_TYPE                      = "{arch}.pooling_type"
+@@ -457,6 +459,7 @@ class MODEL_ARCH(IntEnum):
+     GEMMA3N          = auto()
+     GEMMA4           = auto()
+     GEMMA4_ASSISTANT = auto()
++    GEMMA_4_E2B_IT_HYBRID    = auto()
+     GEMMA_EMBEDDING  = auto()
+     STARCODER2       = auto()
+     RWKV6            = auto()
+@@ -954,6 +957,13 @@ class MODEL_TENSOR(IntEnum):
+     # eagle3
+     FC                     = auto()  # feature fusion layer
+     D2T                    = auto()  # draft to target vocabulary mapping
++    # gemma-4-e2b-it-hybrid handoff probe
++    PROBE_NORM             = auto()
++    PROBE_PROJ             = auto()
++    PROBE_ATTN_Q           = auto()
++    PROBE_HEAD_0           = auto()
++    PROBE_HEAD_1           = auto()
++    PROBE_HEAD_2           = auto()
+     # lfm2 audio
+     A_ENC_NORM_CONV        = auto()
+     A_ENC_LINEAR_POS       = auto()
+@@ -1038,6 +1048,7 @@ MODEL_ARCH_NAMES: dict[MODEL_ARCH, str] = {
+     MODEL_ARCH.GEMMA3N:          "gemma3n",
+     MODEL_ARCH.GEMMA4:           "gemma4",
+     MODEL_ARCH.GEMMA4_ASSISTANT: "gemma4-assistant",
++    MODEL_ARCH.GEMMA_4_E2B_IT_HYBRID:    "gemma-4-e2b-it-hybrid",
+     MODEL_ARCH.GEMMA_EMBEDDING:  "gemma-embedding",
+     MODEL_ARCH.STARCODER2:       "starcoder2",
+     MODEL_ARCH.RWKV6:            "rwkv6",
+@@ -1562,6 +1573,13 @@ TENSOR_NAMES: dict[MODEL_TENSOR, str] = {
+     MODEL_TENSOR.NEXTN_SHARED_HEAD_NORM:    "blk.{bid}.nextn.shared_head_norm",
+     MODEL_TENSOR.FC:                        "fc",
+     MODEL_TENSOR.D2T:                       "d2t",
++    # gemma-4-e2b-it-hybrid handoff probe
++    MODEL_TENSOR.PROBE_NORM:                "probe.norm",
++    MODEL_TENSOR.PROBE_PROJ:                "probe.proj",
++    MODEL_TENSOR.PROBE_ATTN_Q:              "probe.attn_q",
++    MODEL_TENSOR.PROBE_HEAD_0:              "probe.head0",
++    MODEL_TENSOR.PROBE_HEAD_1:              "probe.head1",
++    MODEL_TENSOR.PROBE_HEAD_2:              "probe.head2",
+ }
+ 
+ MODEL_TENSORS: dict[MODEL_ARCH, list[MODEL_TENSOR]] = {
+@@ -2682,6 +2700,46 @@ MODEL_TENSORS: dict[MODEL_ARCH, list[MODEL_TENSOR]] = {
+         MODEL_TENSOR.FFN_POST_NORM,
+         MODEL_TENSOR.LAYER_OUT_SCALE,
+     ],
++    MODEL_ARCH.GEMMA_4_E2B_IT_HYBRID: [
++        MODEL_TENSOR.ROPE_FREQS,
++        MODEL_TENSOR.TOKEN_EMBD,
++        MODEL_TENSOR.OUTPUT,
++        MODEL_TENSOR.OUTPUT_NORM,
++        MODEL_TENSOR.ATTN_Q,
++        MODEL_TENSOR.ATTN_Q_NORM,
++        MODEL_TENSOR.ATTN_K,
++        MODEL_TENSOR.ATTN_K_NORM,
++        MODEL_TENSOR.ATTN_V,
++        MODEL_TENSOR.ATTN_OUT,
++        MODEL_TENSOR.FFN_GATE,
++        MODEL_TENSOR.FFN_DOWN,
++        MODEL_TENSOR.FFN_UP,
++        MODEL_TENSOR.FFN_GATE_UP_EXP,
++        MODEL_TENSOR.FFN_GATE_EXP,
++        MODEL_TENSOR.FFN_UP_EXP,
++        MODEL_TENSOR.FFN_DOWN_EXP,
++        MODEL_TENSOR.ATTN_NORM,
++        MODEL_TENSOR.ATTN_POST_NORM,
++        MODEL_TENSOR.FFN_GATE_INP,
++        MODEL_TENSOR.FFN_PRE_NORM,
++        MODEL_TENSOR.FFN_PRE_NORM_2,
++        MODEL_TENSOR.FFN_POST_NORM,
++        MODEL_TENSOR.FFN_POST_NORM_1,
++        MODEL_TENSOR.FFN_POST_NORM_2,
++        MODEL_TENSOR.LAYER_OUT_SCALE,
++        MODEL_TENSOR.PER_LAYER_TOKEN_EMBD,
++        MODEL_TENSOR.PER_LAYER_MODEL_PROJ,
++        MODEL_TENSOR.PER_LAYER_INP_GATE,
++        MODEL_TENSOR.PER_LAYER_PROJ,
++        MODEL_TENSOR.PER_LAYER_PROJ_NORM,
++        MODEL_TENSOR.PER_LAYER_POST_NORM,
++        MODEL_TENSOR.PROBE_NORM,
++        MODEL_TENSOR.PROBE_PROJ,
++        MODEL_TENSOR.PROBE_ATTN_Q,
++        MODEL_TENSOR.PROBE_HEAD_0,
++        MODEL_TENSOR.PROBE_HEAD_1,
++        MODEL_TENSOR.PROBE_HEAD_2,
++    ],
+     MODEL_ARCH.GEMMA_EMBEDDING: [
+         MODEL_TENSOR.TOKEN_EMBD,
+         MODEL_TENSOR.OUTPUT,
+diff --git a/gguf-py/gguf/gguf_writer.py b/gguf-py/gguf/gguf_writer.py
+index 1e277f0..856d326 100644
+--- a/gguf-py/gguf/gguf_writer.py
++++ b/gguf-py/gguf/gguf_writer.py
+@@ -874,6 +874,12 @@ class GGUFWriter:
+     def add_nextn_predict_layers(self, count: int) -> None:
+         self.add_uint32(Keys.LLM.NEXTN_PREDICT_LAYERS.format(arch=self.arch), count)
+ 
++    def add_probe_layer(self, layer: int) -> None:
++        self.add_uint32(Keys.LLM.PROBE_LAYER.format(arch=self.arch), layer)
++
++    def add_probe_tokens_max(self, count: int) -> None:
++        self.add_uint32(Keys.LLM.PROBE_TOKENS_MAX.format(arch=self.arch), count)
++
+     def add_swin_norm(self, value: bool) -> None:
+         self.add_bool(Keys.LLM.SWIN_NORM.format(arch=self.arch), value)
+ 
+diff --git a/gguf-py/gguf/tensor_mapping.py b/gguf-py/gguf/tensor_mapping.py
+index 9efb36f..faeaeba 100644
+--- a/gguf-py/gguf/tensor_mapping.py
++++ b/gguf-py/gguf/tensor_mapping.py
+@@ -45,6 +45,26 @@ class TensorNameMap:
+             "masked_embedding.token_ordering",           # gemma-4 E2B/E4B assistants
+         ),
+ 
++        # Handoff probe (gemma-4-e2b-it-hybrid)
++        MODEL_TENSOR.PROBE_NORM: (
++            "handoff_probe.norm",                        # gemma-hybrid
++        ),
++        MODEL_TENSOR.PROBE_PROJ: (
++            "handoff_probe.proj",                        # gemma-hybrid
++        ),
++        MODEL_TENSOR.PROBE_ATTN_Q: (
++            "handoff_probe.attn_query",                  # gemma-hybrid
++        ),
++        MODEL_TENSOR.PROBE_HEAD_0: (
++            "handoff_probe.head.0",                      # gemma-hybrid
++        ),
++        MODEL_TENSOR.PROBE_HEAD_1: (
++            "handoff_probe.head.2",                      # gemma-hybrid
++        ),
++        MODEL_TENSOR.PROBE_HEAD_2: (
++            "handoff_probe.head.4",                      # gemma-hybrid
++        ),
++
+         # Token type embeddings
+         MODEL_TENSOR.TOKEN_TYPES: (
+             "embeddings.token_type_embeddings",  # bert nomic-bert
+-- 
+2.50.1 (Apple Git-155)
+

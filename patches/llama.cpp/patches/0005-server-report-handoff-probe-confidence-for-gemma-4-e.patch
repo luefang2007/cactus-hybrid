@@ -1,0 +1,121 @@
+From 8f0de2d0eb1e2cbc9ceabd367ff1eba4ad50fc2d Mon Sep 17 00:00:00 2001
+From: jakmro <kubamroz124@gmail.com>
+Date: Tue, 21 Jul 2026 20:01:30 +0200
+Subject: [PATCH 5/6] server : report handoff probe confidence for
+ gemma-4-e2b-it-hybrid models
+
+Populate a confidence field (1 - p_wrong from the handoff probe) in
+completion results when the loaded model has a probe head:
+
+  - /completion (non-OAI) response
+  - OAI text and chat completion final responses
+  - final SSE chunk when streaming (same placement as timings)
+
+The value is read in send_final_response() via llama_probe_confidence()
+before the slot is released, and the per-slot probe state is reset in
+launch_slot_with_task() so cached-prompt requests do not inherit rows
+from a previous generation. The field is omitted for non-hybrid models
+(confidence < 0).
+---
+ tools/server/server-context.cpp | 11 +++++++++++
+ tools/server/server-task.cpp    | 12 ++++++++++++
+ tools/server/server-task.h      |  3 +++
+ 3 files changed, 26 insertions(+)
+
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index 715477e..68d6f25 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -11,6 +11,7 @@
+ #include "common.h"
+ #include "fit.h"
+ #include "llama.h"
++#include "../../src/llama-ext.h" // staging API: llama_model_has_probe / llama_probe_* (handoff probe)
+ #include "log.h"
+ #include "sampling.h"
+ #include "speculative.h"
+@@ -1785,6 +1786,11 @@ private:
+             slot.smpl.reset();
+         }
+ 
++        // drop any handoff-probe state accumulated by a previous request on this slot
++        if (llama_model_has_probe(model_tgt)) {
++            llama_probe_reset(slot.ctx_tgt, slot.id);
++        }
++
+         slot.task = std::make_unique<const server_task>(std::move(task));
+ 
+         slot.state = slot.task->is_child()
+@@ -2101,6 +2107,11 @@ private:
+         res->stop                  = slot.stop;
+         res->post_sampling_probs   = slot.task->params.post_sampling_probs;
+ 
++        // handoff probe confidence (gemma-4-e2b-it-hybrid models only)
++        if (llama_model_has_probe(model_tgt)) {
++            res->confidence = llama_probe_confidence(slot.ctx_tgt, slot.id);
++        }
++
+         res->verbose           = slot.task->params.verbose;
+         res->stream            = slot.task->params.stream;
+         res->include_usage     = slot.task->params.include_usage;
+diff --git a/tools/server/server-task.cpp b/tools/server/server-task.cpp
+index f017801..0e3dc2a 100644
+--- a/tools/server/server-task.cpp
++++ b/tools/server/server-task.cpp
+@@ -383,6 +383,9 @@ json server_task_result_cmpl_final::to_json_non_oaicompat() {
+     if (!stream && !probs_output.empty()) {
+         res["completion_probabilities"] = completion_token_output::probs_vector_to_json(probs_output, post_sampling_probs);
+     }
++    if (confidence >= 0.0f) {
++        res["confidence"] = confidence;
++    }
+     return response_fields.empty() ? res : json_get_nested_values(response_fields, res);
+ }
+ 
+@@ -431,6 +434,9 @@ json server_task_result_cmpl_final::to_json_oaicompat() {
+     if (timings.prompt_n >= 0) {
+         res.push_back({"timings", timings.to_json()});
+     }
++    if (confidence >= 0.0f) {
++        res.push_back({"confidence", confidence});
++    }
+ 
+     return res;
+ }
+@@ -479,6 +485,9 @@ json server_task_result_cmpl_final::to_json_oaicompat_chat() {
+     if (timings.prompt_n >= 0) {
+         res.push_back({"timings", timings.to_json()});
+     }
++    if (confidence >= 0.0f) {
++        res.push_back({"confidence", confidence});
++    }
+ 
+     return res;
+ }
+@@ -540,6 +549,9 @@ json server_task_result_cmpl_final::to_json_oaicompat_chat_stream() {
+     if (timings.prompt_n >= 0) {
+         deltas.back().push_back({"timings", timings.to_json()});
+     }
++    if (confidence >= 0.0f) {
++        deltas.back().push_back({"confidence", confidence});
++    }
+ 
+     // extra fields for debugging purposes
+     if (verbose && !deltas.empty()) {
+diff --git a/tools/server/server-task.h b/tools/server/server-task.h
+index c3eea2e..cb3a6f0 100644
+--- a/tools/server/server-task.h
++++ b/tools/server/server-task.h
+@@ -355,6 +355,9 @@ struct server_task_result_cmpl_final : server_task_result {
+     std::string stopping_word;
+     stop_type stop = STOP_TYPE_NONE;
+ 
++    // handoff probe confidence (gemma-4-e2b-it-hybrid models only), < 0 when unavailable
++    float confidence = -1.0f;
++
+     bool post_sampling_probs;
+     std::vector<completion_token_output> probs_output;
+     std::vector<std::string>  response_fields;
+-- 
+2.50.1 (Apple Git-155)
+
