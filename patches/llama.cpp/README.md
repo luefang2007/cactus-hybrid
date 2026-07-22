@@ -9,6 +9,7 @@ Cactus-Compute/gemma-4-e2b-it-hybrid-GGUF` returns text plus a top-level
 PIN         pinned upstream tag (b10076)
 patches/    git format-patch series applied on top of the pin
 apply.sh    clone the pin, apply the patches, build, run the golden test
+install.sh  build (via apply.sh) and put the patched llama-server on PATH
 ```
 
 ## Build
