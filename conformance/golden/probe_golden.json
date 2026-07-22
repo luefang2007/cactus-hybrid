@@ -1,7 +1,0 @@
-[
-  {"seed": 0, "tokens": 1, "loc": 0.0, "scale": 1.0, "p_wrong": 0.6506190432},
-  {"seed": 1, "tokens": 8, "loc": 0.0, "scale": 1.0, "p_wrong": 0.2986619005},
-  {"seed": 2, "tokens": 64, "loc": 0.0, "scale": 10.0, "p_wrong": 0.541142446},
-  {"seed": 3, "tokens": 300, "loc": 3.0, "scale": 2.0, "p_wrong": 0.5273498566},
-  {"seed": 4, "tokens": 1024, "loc": 0.0, "scale": 1.0, "p_wrong": 0.5214737728}
-]
