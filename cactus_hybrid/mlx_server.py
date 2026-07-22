@@ -1,24 +1,15 @@
 """``mlx_lm.server`` with the hybrid model's confidence on the response.
 
-The Hugging Face ``model_file`` implementation computes the handoff probe and
-exposes it as ``model.last_confidence``.  Stock ``mlx_lm.server`` does not copy
-model-specific metadata into its OpenAI-compatible response, so this module
-adds that final serialization step while delegating the CLI, flags, and HTTP
-behavior to MLX-LM.  It adds exactly one thing to the wire format: a top-level
-``"confidence"`` float on the completion response (on the final SSE chunk when
-streaming).
+Same CLI, flags, and endpoints as ``mlx_lm.server``, plus one field for
+hybrid models: a top-level ``"confidence"`` float on each completion
+response (on the final SSE chunk when streaming).
 
 This file is self-contained — it imports only the standard library and
-``mlx_lm``.  Run it from a clone as ``cactus-mlx-server``, or copy this one
-file into your own project and run it directly:
+``mlx_lm``.  Run it as ``cactus-mlx-server``, or copy this one file into
+your own project and run it directly:
 
     pip install 'mlx-lm>=0.31.3,<0.32'
     python mlx_server.py --model Cactus-Compute/gemma-4-e2b-it-hybrid-mlx
-
-Probe capture in the released model is generation-global, not request-scoped.
-For correctness, probe-enabled models are therefore served without MLX-LM's
-request batching and completion requests are serialized.  This can be relaxed
-once MLX-LM provides request identifiers to model generation hooks.
 """
 
 from __future__ import annotations
@@ -162,9 +153,8 @@ def main() -> int:
         kwargs["handler_class"] = handler_type
         return original_http_server(host, port, response_generator, *args, **kwargs)
 
-    # Reuse MLX-LM's complete argument parser instead of maintaining a second
-    # CLI. MLX-LM 0.31.x accepts a handler_class in run() but does not forward
-    # it, so patch the internal HTTP construction point as well as the provider.
+    # MLX-LM 0.31.x does not forward run()'s handler_class argument, so the
+    # internal HTTP construction point is patched as well.
     mlx_server.ModelProvider = provider_type
     mlx_server.ResponseGenerator = response_generator_type
     mlx_server._run_http_server = run_http_server_with_confidence

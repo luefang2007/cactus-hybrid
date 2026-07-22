@@ -37,14 +37,12 @@ serves the model. Serve the model on your engine, then point the client at it.
 |---|---|
 | **Cactus** | `cactus run Cactus-Compute/gemma-4-E2B-it` |
 | **Transformers** | `transformers serve Cactus-Compute/gemma-4-e2b-it-hybrid --trust-remote-code` |
-| **MLX** | `pip install '.[mlx]'` → `cactus-mlx-server --model Cactus-Compute/gemma-4-e2b-it-hybrid-mlx --trust-remote-code` |
+| **MLX** | `cactus-mlx-server --model Cactus-Compute/gemma-4-e2b-it-hybrid-mlx --trust-remote-code` |
 | **llama.cpp** | `llama-server -hf Cactus-Compute/gemma-4-e2b-it-hybrid-GGUF --jinja` |
 
 The probe ships inside the model, so each engine runs it with its native
 command. llama.cpp needs a patched build — see
-[`integrations/llama.cpp`](integrations/llama.cpp). MLX needs the small server
-wrapper shipped here — stock `mlx_lm.server` runs the model but doesn't put
-the score on the response (see the MLX note below).
+[`integrations/llama.cpp`](integrations/llama.cpp).
 
 ## Run the demo
 
@@ -67,10 +65,9 @@ Flags:
 
 ## Confidence
 
-Each generation carries a `confidence` in `[0, 1]` = `1 − p_wrong`. It arrives
-as a top-level `"confidence"` field or, where a server can't add fields, as an
-`[[hybrid:confidence=0.7812]]` trailer on the answer — the client parses both.
-Hand off when `confidence < threshold` (default `0.85`).
+Each generation carries a `confidence` in `[0, 1]` = `1 − p_wrong`, returned
+as a top-level `"confidence"` field on the response. Hand off when
+`confidence < threshold` (default `0.85`).
 
 Per-engine notes:
 
@@ -78,13 +75,8 @@ Per-engine notes:
   in) and applies the handoff itself; the numeric score comes from the SDK.
 - **Transformers** Python API works today; `transformers serve` needs a small
   upstream fix to load the model.
-- **MLX** — `cactus-mlx-server` wraps stock `mlx_lm.server` (same flags and
-  endpoints) and adds the top-level `confidence` field, on the final SSE chunk
-  when streaming. The wrapper is one dependency-free file,
-  [`cactus_hybrid/mlx_server.py`](cactus_hybrid/mlx_server.py) — copy it into
-  any project and run `python mlx_server.py --model …` with only mlx-lm
-  installed. The Python API needs nothing at all: `model.last_confidence`
-  after `generate()`.
+- **MLX** — install the server with `pip install '.[mlx]'`. In Python, read
+  `model.last_confidence` after `generate()`.
 - **llama.cpp** returns the `confidence` field — verified end to end.
 
 ## Development
