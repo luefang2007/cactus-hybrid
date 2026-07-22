@@ -12,7 +12,7 @@ if confidence < 0.85:
     answer = ask_a_bigger_model(prompt)
 ```
 
-We start the rollout with `Gemma 4 E2B Hybrid` — all builds live in the
+We start the rollout with `Gemma 4 E2B Hybrid`, all builds live in the
 [Cactus Hybrid collection](https://huggingface.co/collections/Cactus-Compute/cactus-hybrid-6a60da4551074db058e8bb64)
 on Hugging Face.
 
