@@ -1,4 +1,4 @@
-"""Shared defaults for the demo client and conformance tools."""
+"""Shared defaults for the demo client."""
 
 MODEL_REPO = "Cactus-Compute/gemma-4-e2b-it-hybrid"
 PROBE_LAYER = 28
@@ -14,6 +14,5 @@ CLOUD_KEY_ENV = "OPENROUTER_API_KEY"
 # Common local serve ports, used only for a helpful connection-error message.
 KNOWN_PORTS = {
     8080: "llama-server / mlx_lm.server",
-    8000: "vllm serve / transformers serve",
-    11434: "ollama serve",
+    8000: "transformers serve",
 }

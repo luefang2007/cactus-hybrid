@@ -67,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(
             f"Could not connect to {args.endpoint}.\n"
-            f"Start an engine first (see quickstarts/), then point --endpoint at it:\n{hints}",
+            f"Start an engine first (see the README), then point --endpoint at it:\n{hints}",
             file=sys.stderr,
         )
         return 1
