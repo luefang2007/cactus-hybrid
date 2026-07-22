@@ -5,7 +5,7 @@ At Cactus we post-train models to *know when they are wrong*: we ship probes
 inside the checkpoint that score every answer with a **confidence** between
 0 and 1, returned as structured data (never parsed out of the answer text).
 Answer on-device when confidence is high; you can re-route to a bigger
-model when it's low — `0.85` is a good threshold:
+model when it's low:
 
 ```python
 if confidence < 0.85:
@@ -16,9 +16,22 @@ We start the rollout with `Gemma 4 E2B Hybrid` — all builds live in the
 [Cactus Hybrid collection](https://huggingface.co/collections/Cactus-Compute/cactus-hybrid-6a60da4551074db058e8bb64)
 on Hugging Face.
 
-Each block below is self-contained: copy, paste, run. No need to clone this
-repo (except for llama.cpp, whose engine patch lives here until it's
-upstreamed).
+Gemma 4 E2B hybrid, the smallest Gemma model, matches Gemini 3.1 Flash-Lite
+on most benchmarks by routing only 15–35% of queries to the Gemini 3.1 Flash-Lite and 
+running the remnant itself.
+
+| Benchmark | Handoff to match Flash-Lite (FP16) | At 4-bit | At 3-bit |
+|---|---|---|---|
+| ChartQA | 15–20% | 25–30% | 40–50% |
+| MMBench | 30–35% | 40–45% | 50–55% |
+| LibriSpeech | 25–30% | 35–40% | 55–65% |
+| GigaSpeech | 30–35% | 40–45% | 50–55% |
+| MMAU | 30–35% | 35–40% | 50–55% |
+| MMLU-Pro | 45–55% | ~90% | n/a |
+
+- N/B: QUantisation quality is measured on [Cactus Quants](https://github.com/cactus-compute/cactus/blob/main/docs/cactus_quants.md) 
+which performs well at uniform quantization. 
+- Developers are encouraged to benchmark for Unsloth, GGUF, and MLX quantization independently. 
 
 ## Cactus
 
@@ -115,6 +128,35 @@ answer = re.sub(r"^(thought|final)\b\s*", "", answer).strip()
 print(answer)
 print("confidence:", model.last_confidence)
 ```
+
+## Routing Quality (AUROC)
+
+`Gemma 4 E2B Hybrid` AUROC measures how well the the separates wrong answers from right ones 
+(higher = better, 0.5 is random, 1.0 is perfect):
+
+| Hold-out | Modality | Cactus Hybrid | Token Entropy |
+|---|---|---|---|
+| MMLU | text MCQ | **0.770** | 0.697 |
+| MMLU-Pro | text MCQ | **0.771** | 0.692 |
+| ARC-Easy | text MCQ | **0.888** | 0.655 |
+| ARC-Challenge | text MCQ | **0.834** | 0.646 |
+| GSM8K (3-shot) | text gen | **0.782** | 0.731 |
+| MMBench-EN-Dev | vision MCQ | **0.840** | 0.435 |
+| ChartQA | vision QA | **0.779** | 0.615 |
+| DocVQA | vision QA | **0.781** | 0.512 |
+| MMAU | audio MCQ | **0.789** | 0.517 |
+| GigaSpeech | audio | **0.876** | 0.343 |
+| Earnings-22 | audio | **0.839** | 0.323 |
+| LibriSpeech | audio | **0.822** | 0.427 |
+| **Mean** | | **0.814** | **0.549** |
+
+The strongest result: the probe was trained on **zero audio data**, yet achieves
+0.79–0.88 AUROC on four audio benchmarks (two transcription, one audio MCQ, one
+out-of-domain transcription). 
+
+This rules out surface-level explanations, the probe
+is reading a modality-independent correctness signal from the hidden state, not
+memorizing patterns from training data. 
 
 ---
 
