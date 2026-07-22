@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Setup (once): build the patched llama-server and put it on PATH, so the official
-# `llama-server` command runs the hybrid model. Run inside your venv.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -15,7 +13,6 @@ if [ ! -x "$BIN" ]; then
     "$HERE/apply.sh"
 fi
 
-# Prefer the active venv's bin; otherwise ~/.local/bin.
 if [ -n "${VIRTUAL_ENV:-}" ]; then
     DEST="$VIRTUAL_ENV/bin"
 else

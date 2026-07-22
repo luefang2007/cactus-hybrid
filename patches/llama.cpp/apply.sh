@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Clone upstream llama.cpp at the pinned tag, apply the gemma-4-e2b-it-hybrid
-# patch series, build it, and run the golden probe test. Binaries land in
-# <target>/build/bin. Rebasing onto a newer tag: bump PIN, re-run this.
-#
-# Usage: ./apply.sh [target-dir]   (default: ./upstream-from-patches)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"

@@ -1,87 +1,119 @@
-# Cactus Hybrid Demo
+# Cactus Hybrid
 
-A small, on-device model is fast and private — but sometimes wrong. The Cactus
-hybrid **Gemma 4 E2B** checkpoint is trained to *know when it's wrong*: alongside
-each answer it reports a **confidence** between 0 and 1. Answer on-device when
-confidence is high; hand the question off to a bigger cloud model when it's low.
+A small, on-device model is fast and private, but sometimes wrong. 
+At Cactus we postrain models to *know when they are wrong*, we ship probes
+inside the checkpoint scores every answer with a **confidence** between
+0 and 1, returned as structured data (never parsed out of the answer text).
+Answer on-device when confidence is high; you can re-route to a bigger
+model when it's low — `0.85` is a good threshold:
 
-```text
-you › What is the capital of France?
-[on-device · 100%] The capital of France is Paris.
+We start the rolout with `Gemma 4 E2B Hybrid`
 
-you › Prove that the halting problem is undecidable.
-[on-device · 39%] Suppose a decider H exists…
-[cloud] To show the halting problem is undecidable, reduce from…
+```python
+if confidence < 0.85:
+    answer = ask_a_bigger_model(prompt)
 ```
 
-`hybrid.py` runs this on four engines — Cactus, Transformers, llama.cpp, and
-MLX — all reading the same confidence.
+Each block below is self-contained: copy, paste, run. No need to clone this
+repo (except for llama.cpp, whose engine patch lives here until it's
+upstreamed).
 
-## Setup
+## Cactus
 
-Create a virtual environment and install everything at once:
+```python
+# pip install cactus-compute
+import json
+from cactus.bindings.cactus import cactus_complete, cactus_init
+from cactus.cli.download import download_bundle
+
+lm = cactus_init(str(download_bundle("Cactus-Compute/gemma-4-E2B-it")))
+result = cactus_complete(
+    lm,
+    [{"role": "user", "content": "What is the capital of France?"}],
+    json.dumps({"max_tokens": 512, "auto_handoff": False}),
+    None,
+    lambda *_: None,
+)
+print(result["response"].strip())
+print("confidence:", result["confidence"])
+```
+
+## Transformers
+
+```python
+# pip install "transformers>=5.5.4,<5.6" torch   (5.14+ segfaults on this checkpoint)
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+model_id = "Cactus-Compute/gemma-4-e2b-it-hybrid"
+device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
+
+tokenizer = AutoTokenizer.from_pretrained(model_id, trust_remote_code=True)
+model = AutoModelForCausalLM.from_pretrained(model_id, trust_remote_code=True, dtype="auto").to(device)
+
+messages = [{"role": "user", "content": "What is the capital of France?"}]
+inputs = tokenizer.apply_chat_template(
+    messages, add_generation_prompt=True, return_tensors="pt", return_dict=True
+).to(device)
+out = model.generate(**inputs, return_confidence=True, max_new_tokens=512)
+
+print(tokenizer.decode(out.sequences[0][inputs["input_ids"].shape[-1]:], skip_special_tokens=True))
+print("confidence:", out.confidence)
+```
+
+Load the model with an explicit `.to(device)`, not `device_map="auto"`: the
+probe scores generations outside the module `forward()` path, so weights that
+accelerate offloads (left on the `meta` device) crash the confidence read.
+
+## llama.cpp
+
+llama.cpp is C++, so the probe is a patch you compile into the engine (see
+[`patches/llama.cpp/`](patches/llama.cpp)). Build the patched server once:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+git clone https://github.com/cactus-compute/cactus-hybrid-demo && cd cactus-hybrid-demo
+./patches/llama.cpp/install.sh
 ```
 
-To enable the cloud handoff, set an OpenRouter key (without one, the demo runs
-on-device only and still shows confidence):
+Then serve and query it like any llama-server — the response carries a
+top-level `confidence` field:
 
 ```bash
-export OPENROUTER_API_KEY=...
+llama-server -hf Cactus-Compute/gemma-4-e2b-it-hybrid-GGUF:Q4_K_M --jinja
 ```
-
-## Usage
-
-Ask anything through `hybrid.py`, choosing the engine with `--engine` (default
-`cactus`):
-
-### Cactus
 
 ```bash
-python hybrid.py --engine cactus
+curl -s http://localhost:8080/v1/chat/completions \
+  -d '{"messages":[{"role":"user","content":"What is the capital of France?"}],"max_tokens":512}' \
+  | jq '{answer: .choices[0].message.content, confidence}'
 ```
 
-Integration: [`cactus_hybrid/cactus.py`](cactus_hybrid/cactus.py).
+## MLX
 
-### Transformers
+```python
+# pip install mlx-lm
+import re
+from mlx_lm import load, generate
 
-```bash
-python hybrid.py --engine transformers
+model, tokenizer = load(
+    "Cactus-Compute/gemma-4-e2b-it-hybrid-mlx",
+    tokenizer_config={"trust_remote_code": True},
+)
+
+messages = [{"role": "user", "content": "What is the capital of France?"}]
+answer = generate(
+    model,
+    tokenizer,
+    prompt=tokenizer.apply_chat_template(messages, add_generation_prompt=True),
+    max_tokens=512,
+)
+# the checkpoint reasons before answering; keep only the final answer
+answer = re.split(r"<\|?channel\|?>", answer)[-1]
+answer = re.sub(r"^(thought|final)\b\s*", "", answer).strip()
+print(answer)
+print("confidence:", model.last_confidence)
 ```
 
-Integration: [`cactus_hybrid/transformers.py`](cactus_hybrid/transformers.py).
-
-### llama.cpp
-
-llama.cpp is C++, so its probe is a patch you compile into the engine. Build the
-patched server once; after that `hybrid.py` starts it for you:
-
-```bash
-./patches/llama.cpp/install.sh        # build the patched server (once)
-python hybrid.py --engine llama.cpp   # starts llama-server automatically
-```
-
-Integration: [`cactus_hybrid/llama.py`](cactus_hybrid/llama.py). The patch lives in
-[`patches/llama.cpp/`](patches/llama.cpp).
-
-### MLX
-
-```bash
-python hybrid.py --engine mlx
-```
-
-Integration: [`cactus_hybrid/mlx.py`](cactus_hybrid/mlx.py).
-
-## How it works
-
-A small **probe** rides inside the checkpoint: it reads one of the model's
-intermediate layers and predicts how likely the answer is to be wrong, which the
-demo reports as `confidence`. Below `0.85` (the default threshold), `hybrid.py`
-hands off. The number is read straight from the result — never parsed out of the
-answer text.
+---
 
 MIT-licensed. Gemma model use is subject to the Gemma terms.
