@@ -1,18 +1,20 @@
 # Cactus Hybrid
 
-A small, on-device model is fast and private, but sometimes wrong. 
-At Cactus we postrain models to *know when they are wrong*, we ship probes
-inside the checkpoint scores every answer with a **confidence** between
+A small, on-device model is fast and private, but sometimes wrong.
+At Cactus we post-train models to *know when they are wrong*: we ship probes
+inside the checkpoint that score every answer with a **confidence** between
 0 and 1, returned as structured data (never parsed out of the answer text).
 Answer on-device when confidence is high; you can re-route to a bigger
 model when it's low — `0.85` is a good threshold:
-
-We start the rolout with `Gemma 4 E2B Hybrid`
 
 ```python
 if confidence < 0.85:
     answer = ask_a_bigger_model(prompt)
 ```
+
+We start the rollout with `Gemma 4 E2B Hybrid` — all builds live in the
+[Cactus Hybrid collection](https://huggingface.co/collections/Cactus-Compute/cactus-hybrid-6a60da4551074db058e8bb64)
+on Hugging Face.
 
 Each block below is self-contained: copy, paste, run. No need to clone this
 repo (except for llama.cpp, whose engine patch lives here until it's
@@ -71,7 +73,7 @@ llama.cpp is C++, so the probe is a patch you compile into the engine (see
 [`patches/llama.cpp/`](patches/llama.cpp)). Build the patched server once:
 
 ```bash
-git clone https://github.com/cactus-compute/cactus-hybrid-demo && cd cactus-hybrid-demo
+git clone https://github.com/cactus-compute/cactus-hybrid && cd cactus-hybrid
 ./patches/llama.cpp/install.sh
 ```
 
