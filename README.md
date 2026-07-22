@@ -53,6 +53,32 @@ print(result["response"].strip())
 print("confidence:", result["confidence"])
 ```
 
+## MLX
+
+```python
+# pip install mlx-lm
+import re
+from mlx_lm import load, generate
+
+model, tokenizer = load(
+    "Cactus-Compute/gemma-4-e2b-it-hybrid-mlx",
+    tokenizer_config={"trust_remote_code": True},
+)
+
+messages = [{"role": "user", "content": "What is the capital of France?"}]
+answer = generate(
+    model,
+    tokenizer,
+    prompt=tokenizer.apply_chat_template(messages, add_generation_prompt=True),
+    max_tokens=512,
+)
+# the checkpoint reasons before answering; keep only the final answer
+answer = re.split(r"<\|?channel\|?>", answer)[-1]
+answer = re.sub(r"^(thought|final)\b\s*", "", answer).strip()
+print(answer)
+print("confidence:", model.last_confidence)
+```
+
 ## Transformers
 
 ```python
@@ -87,7 +113,7 @@ llama.cpp is C++, so the probe is a patch you compile into the engine (see
 
 ```bash
 git clone https://github.com/cactus-compute/cactus-hybrid && cd cactus-hybrid
-./patches/llama.cpp/install.sh
+./patches/llama.cpp/install.sh && rehash
 ```
 
 Then serve and query it like any llama-server — the response carries a
@@ -101,32 +127,6 @@ llama-server -hf Cactus-Compute/gemma-4-e2b-it-hybrid-GGUF:Q4_K_M --jinja
 curl -s http://localhost:8080/v1/chat/completions \
   -d '{"messages":[{"role":"user","content":"What is the capital of France?"}],"max_tokens":512}' \
   | jq '{answer: .choices[0].message.content, confidence}'
-```
-
-## MLX
-
-```python
-# pip install mlx-lm
-import re
-from mlx_lm import load, generate
-
-model, tokenizer = load(
-    "Cactus-Compute/gemma-4-e2b-it-hybrid-mlx",
-    tokenizer_config={"trust_remote_code": True},
-)
-
-messages = [{"role": "user", "content": "What is the capital of France?"}]
-answer = generate(
-    model,
-    tokenizer,
-    prompt=tokenizer.apply_chat_template(messages, add_generation_prompt=True),
-    max_tokens=512,
-)
-# the checkpoint reasons before answering; keep only the final answer
-answer = re.split(r"<\|?channel\|?>", answer)[-1]
-answer = re.sub(r"^(thought|final)\b\s*", "", answer).strip()
-print(answer)
-print("confidence:", model.last_confidence)
 ```
 
 ## Routing Quality (AUROC)
