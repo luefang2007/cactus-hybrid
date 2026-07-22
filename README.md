@@ -58,12 +58,11 @@ Integration: [`cactus_hybrid/transformers.py`](cactus_hybrid/transformers.py).
 ### llama.cpp
 
 llama.cpp is C++, so its probe is a patch you compile into the engine. Build the
-patched `llama-server` once, run it, then point `hybrid.py` at it:
+patched server once; after that `hybrid.py` starts it for you:
 
 ```bash
 ./patches/llama.cpp/install.sh        # build the patched server (once)
-llama-server -hf Cactus-Compute/gemma-4-e2b-it-hybrid-GGUF:Q4_K_M --jinja
-python hybrid.py --engine llama.cpp
+python hybrid.py --engine llama.cpp   # starts llama-server automatically
 ```
 
 Integration: [`cactus_hybrid/llama.py`](cactus_hybrid/llama.py). The patch lives in
