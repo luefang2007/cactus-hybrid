@@ -17,7 +17,7 @@ We start the rollout with `Gemma 4 E2B Hybrid`, all builds live in the
 on Hugging Face.
 
 Gemma 4 E2B hybrid, the smallest Gemma model, matches Gemini 3.1 Flash-Lite
-on most benchmarks by routing only 15–35% of queries to the Gemini 3.1 Flash-Lite and 
+on common benchmarks by routing only 15–55% of queries to the Gemini 3.1 Flash-Lite and 
 running the remnant itself.
 
 | Benchmark | Handoff to match Flash-Lite (FP16) | At 4-bit | At 3-bit |
