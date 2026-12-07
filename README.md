@@ -29,14 +29,14 @@ running the remnant itself.
 | MMAU | 30–35% | 35–40% | 50–55% |
 | MMLU-Pro | 45–55% | ~90% | n/a |
 
-- N/B: Quantisation quality is measured on [Cactus Quants](https://github.com/cactus-compute/cactus/blob/main/docs/cactus_quants.md) 
+- N/B: Quantisation quality is measured on [Cactus Quants](https://github.com/cactus-compute/engine/blob/main/docs/cactus_quants.md) 
 which performs well at uniform quantization. 
 - Developers are encouraged to benchmark for Unsloth, GGUF, and MLX quantization independently. 
 
 ## Cactus
 
 ```python
-# pip install cactus-compute
+# pip install cactus-engine
 import json
 from cactus.bindings.cactus import cactus_complete, cactus_init
 from cactus.cli.download import download_bundle
@@ -131,7 +131,7 @@ curl -s http://localhost:8080/v1/chat/completions \
 
 ## Routing Quality (AUROC)
 
-`Gemma 4 E2B Hybrid` AUROC measures how well the the separates wrong answers from right ones 
+`Gemma 4 E2B Hybrid` AUROC measures how well the probe separates wrong answers from right ones 
 (higher = better, 0.5 is random, 1.0 is perfect):
 
 | Hold-out | Modality | Cactus Hybrid | Token Entropy |
